@@ -25,7 +25,6 @@ type Row = {
   status: string;
   job_number: string | null;
   job_type: string | null;
-  status_changed_at: string;
   customers: { id: string; name: string } | null;
 };
 
@@ -35,7 +34,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const supabase = await createClient();
   const { data } = await supabase
     .from("projects")
-    .select("id, name, town, status, job_number, job_type, status_changed_at, customers(id, name)")
+    .select("id, name, town, status, job_number, job_type, customers(id, name)")
     .order("job_number", { ascending: false, nullsFirst: false })
     .limit(1000);
   let rows = (data ?? []) as unknown as Row[];
@@ -70,7 +69,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             <div className="otable-wrap">
               <table className="otable">
                 <thead>
-                  <tr><th>Job</th><th>Customer</th><th>Type</th><th>Town</th><th className="r">In this status since</th></tr>
+                  <tr><th>Job</th><th>Customer</th><th>Type</th><th>Town</th></tr>
                 </thead>
                 <tbody>
                   {list.map((r) => (
@@ -79,7 +78,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                       <td>{r.customers ? <Link className="rowlink" style={{ fontWeight: 500 }} href={`/office/customers/${r.customers.id}`}>{r.customers.name}</Link> : <span className="fine">None</span>}</td>
                       <td>{r.job_type ?? ""}</td>
                       <td>{r.town}</td>
-                      <td className="r fine">{new Date(r.status_changed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
                     </tr>
                   ))}
                 </tbody>
