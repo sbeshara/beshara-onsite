@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getMe } from "@/lib/auth";
 import { BasecampError, finishConnect } from "@/lib/basecamp";
-import { isAdminRole } from "@/lib/types";
 
 // Basecamp sends the admin back here with a one-time code.
 export async function GET(req: NextRequest) {
@@ -11,7 +10,7 @@ export async function GET(req: NextRequest) {
     res.cookies.delete({ name: "bc_oauth_state", path: "/api/basecamp" });
     return res;
   };
-  if (!isAdminRole(me.role)) return NextResponse.redirect(new URL("/", req.url));
+  if (me.role !== "owner") return NextResponse.redirect(new URL("/", req.url));
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
   const expected = req.cookies.get("bc_oauth_state")?.value;

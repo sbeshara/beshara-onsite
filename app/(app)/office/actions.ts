@@ -273,7 +273,7 @@ export async function archiveItem(id: string): Promise<Result> {
 export async function runJobTreadImport(): Promise<Result> {
   try {
     const { me } = await requireOffice();
-    if (me.role !== "owner" && me.role !== "admin") return { error: "Only the Owner or Admin can run the import." };
+    if (me.role !== "owner") return { error: "Only the Principal Contractor can run the import." };
     const { runImport } = await import("@/lib/jobtread-import");
     const r = await runImport(me.id);
     revalidatePath("/", "layout");
@@ -569,7 +569,7 @@ export async function disconnectQuickBooks(): Promise<Result> {
 export async function runDocumentImport(): Promise<Result & { remaining?: number; done?: number; skipped?: string[] }> {
   try {
     const { me } = await requireOffice();
-    if (me.role !== "owner" && me.role !== "admin") return { error: "Only the Owner or Admin can run the import." };
+    if (me.role !== "owner") return { error: "Only the Principal Contractor can run the import." };
     const { importDocuments } = await import("@/lib/jobtread-import");
     const r = await importDocuments(15);
     revalidatePath("/", "layout");
@@ -582,7 +582,7 @@ export async function runDocumentImport(): Promise<Result & { remaining?: number
 export async function runBudgetImport(): Promise<Result> {
   try {
     const { me } = await requireOffice();
-    if (me.role !== "owner" && me.role !== "admin") return { error: "Only the Owner or Admin can run the import." };
+    if (me.role !== "owner") return { error: "Only the Principal Contractor can run the import." };
     const { importBudgets } = await import("@/lib/jobtread-import");
     const r = await importBudgets();
     revalidatePath("/", "layout");
@@ -595,7 +595,7 @@ export async function runBudgetImport(): Promise<Result> {
 export async function runInvoiceImport(): Promise<Result & { remaining?: number; done?: number; skipped?: string[]; linked?: number; replaced?: number }> {
   try {
     const { me } = await requireOffice();
-    if (me.role !== "owner" && me.role !== "admin") return { error: "Only the Owner or Admin can run the import." };
+    if (me.role !== "owner") return { error: "Only the Principal Contractor can run the import." };
     const { importInvoices } = await import("@/lib/jobtread-import");
     const r = await importInvoices(40);
     revalidatePath("/", "layout");

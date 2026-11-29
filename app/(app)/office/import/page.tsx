@@ -9,7 +9,7 @@ export const maxDuration = 300;
 
 export default async function ImportPage() {
   const { me } = await getAccess();
-  if (me.role !== "owner" && me.role !== "admin") redirect("/office");
+  if (me.role !== "owner") redirect("/office");
   let plan: ImportPlan | null = null;
   let docs: DocPlan | null = null;
   let invs: InvoicePlan | null = null;

@@ -15,12 +15,25 @@ import MarkAllRead from "@/components/MarkAllRead";
 import { isSeniorPm } from "@/lib/senior";
 import { chatClientsFor } from "@/lib/chat-clients";
 import { isAdminRole, isTeamRole, type FileRow, type Profile } from "@/lib/types";
+import { ChatIcon, DocIcon, GridIcon } from "@/components/Icons";
+import ReadyToSend from "@/components/ReadyToSend";
+import { readyToSend, reportWeek } from "@/lib/reports";
+import { allowed } from "@/lib/permissions";
+import { DUE_HOUR, isWeekday, loadChecklistStatus, njNow } from "@/lib/checklist";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { TEAM_APPS } from "@/lib/apps";
+import Checklist from "@/app/hq/Checklist";
+import TeamBoard from "@/app/hq/TeamBoard";
+import "@/app/hq/hq.css";
 
-const TEAM_COPY = "Every client conversation in one place: progress reports, questions, selections and the schedule, plus the documents we share.";
+const TEAM_COPY = "Your jobs, today's daily logs, client conversations and progress reports, all in one place.";
+// The team's jobs on the dashboard, in sections by status.
+const JOB_SECTIONS = ["Construction", "Permitting", "Preconstruction", "Approved", "Complete"] as const;
+const TOOL_KEYS = ["reports", "pco-log", "look-ahead"];
 const CLIENT_COPY =
   "Stay in touch with your Beshara team throughout your buildout. Progress reports, questions, selections and the schedule, all in one conversation, plus key documents like your plans.";
 
-type ProjectRow = { id: string; name: string; town: string; scope: string | null; phase: number; project_members: { user_id: string }[] };
+type ProjectRow = { id: string; name: string; town: string; scope: string | null; phase: number; status: string | null; project_members: { user_id: string }[] };
 type Latest = { chat_id: string; project_id: string; chat_name: string; is_internal: boolean; author_id: string | null; body: string; created_at: string; imported?: boolean; imported_author?: string | null };
 
 function PhaseBar({ phase }: { phase: number }) {
@@ -86,7 +99,7 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   const ids = only ? (only.length ? only : [NO_PROJECT]) : null;
   // Leads live in the office tools, not on the OnSite dashboard.
-  let projectsQ = supabase.from("projects").select("id, name, town, scope, phase, project_members(user_id)").not("status", "in", LEAD_FILTER).order("created_at");
+  let projectsQ = supabase.from("projects").select("id, name, town, scope, phase, status, project_members(user_id)").not("status", "in", LEAD_FILTER).order("created_at");
   let filesQ = supabase.from("files").select("*").order("created_at", { ascending: false }).limit(40);
   let weekQ = supabase.from("files").select("id", { count: "exact", head: true }).gte("created_at", weekAgo);
   if (ids) {
@@ -122,21 +135,51 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const seesAll = admin || (!only && me.role === "construction" && (await isSeniorPm(me.id)));
   const first = me.full_name.split(" ")[0] || "there";
 
+  // From HQ: progress reports waiting, and today's daily logs.
+  const canSend = await allowed(me.role, "pm_send_reports");
+  let reviewQ = supabase.from("weekly_reports").select("id", { count: "exact", head: true }).eq("week_start", reportWeek(undefined, { admin }) ?? "1900-01-01").eq("status", "draft");
+  if (ids) reviewQ = reviewQ.in("project_id", ids);
+  const [{ count: toReview }, ready] = await Promise.all([reviewQ, canSend ? readyToSend(supabase, ids) : Promise.resolve([])]);
+  const today = njNow();
+  const workday = isWeekday(today.weekday);
+  const seesBoard = seesAll;
+  const { people: lists, jobtreadOk, unassigned } = workday
+    ? await loadChecklistStatus(createAdminClient(), today.day, seesBoard ? undefined : me.id)
+    : { people: [], jobtreadOk: true, unassigned: [] };
+  const mine = me.role === "construction" ? (lists.find((p) => p.userId === me.id)?.items ?? []) : null;
+  const mineOpen = mine ? mine.filter((i) => !i.done).length : 0;
+  const late = today.hour >= DUE_HOUR;
+  const reportsUrl = TEAM_APPS.find((a) => a.key === "reports")?.url;
+  const tools = TEAM_APPS.filter((a) => TOOL_KEYS.includes(a.key) && (!a.roles || a.roles.includes(me.role)));
+  const sectionOf = (p: ProjectRow) => ((JOB_SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction");
+
   return (
     <div className="dash">
-      <Hero name={first} eyebrow="Beshara OnSite" copy={TEAM_COPY} />
+      <Hero name={first} eyebrow={`Beshara OnSite · ${todayLabel()}`} copy={TEAM_COPY}>
+        <a className="feat" href="#unread"><ChatIcon />{unreadTotal ? plural(unreadTotal, "Unread Message") : "Messages All Caught Up"}</a>
+        <a className="feat" href={reportsUrl} target="_blank" rel="noreferrer"><DocIcon />{ready.length ? `${plural(ready.length, "Report")} Ready to Send` : toReview ? `${plural(toReview, "Report")} to Review` : "No Reports Waiting"}</a>
+        {mine && workday && mine.length ? (
+          <a className="feat" href="#today"><GridIcon />{mineOpen ? `${plural(mineOpen, "Daily Log")} ${late ? "Missing" : "Due"} Today` : "All Daily Logs In Today"}</a>
+        ) : (
+          <span className="feat"><GridIcon />{plural(projects.filter((p) => sectionOf(p) !== "Complete").length, "Active Job")}</span>
+        )}
+      </Hero>
       <NotifyPrompt />
+      {canSend && (admin || ready.length > 0) && <ReadyToSend reports={ready} canSend={!ids} />}
+      {workday && !jobtreadOk && <p className="hq-warn" role="status">Couldn&apos;t reach JobTread just now, so today&apos;s daily logs may not show as checked in. Reload in a minute.</p>}
+      {workday && mine && mine.length > 0 && <div id="today"><Checklist items={mine} site="" late={late} /></div>}
+      {workday && seesBoard && <TeamBoard lists={lists} unassigned={unassigned} site="" late={late} canManage={admin} />}
       <section className="hello">
         <p className="summary">
           <span className="today">{todayLabel()}</span> ·{" "}
           {unreadTotal ? <span className="warn">{plural(unreadTotal, "unread message")}</span> : "No unread messages"}{" "}
-          {seesAll ? `across all ${plural(projects.length, "project")}` : `on your ${plural(projects.length, "project")}`}, and {plural(weekCount ?? 0, "new file")} this week.
+          {seesAll ? `across all ${plural(projects.length, "job")}` : `on your ${plural(projects.length, "job")}`}, and {plural(weekCount ?? 0, "new file")} this week.
         </p>
       </section>
       <div className="dgrid">
         <div className="col">
           <section>
-            <div className="sec-h"><h2>Unread Messages</h2>{unread.length && !ids ? <MarkAllRead /> : <span>Newest First</span>}</div>
+            <div className="sec-h" id="unread"><h2>Unread Messages</h2>{unread.length && !ids ? <MarkAllRead /> : <span>Newest First</span>}</div>
             <div className="box">
               {unread.length ? (
                 unread.map((n) => {
@@ -160,12 +203,15 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
           </section>
           <section>
             <div className="sec-h">
-              <h2>{seesAll ? "All Projects" : "Your Projects"}</h2>
-              {admin ? <Link className="linkbtn" href="/projects/new">+ New Project</Link> : <span>{plural(projects.length, "Active Project")}</span>}
+              <h2>{seesAll ? "All Jobs" : "Your Jobs"}</h2>
+              {admin ? <Link className="linkbtn" href="/projects/new">+ New Project</Link> : <span>{plural(projects.length, "Job")}</span>}
             </div>
             <div className="box">
               {projects.length ? (
-                projects.map((p) => {
+                JOB_SECTIONS.flatMap((s) => {
+                  const list = projects.filter((p) => sectionOf(p) === s);
+                  if (!list.length || (s === "Complete" && projects.length > list.length)) return [];
+                  return [<div key={s} className="dash-sec"><span>{s}</span><span className="pg-count">{list.length}</span></div>, ...list.map((p) => {
                   const team = [...owners, ...p.project_members.map((m) => people[m.user_id]).filter((x) => x && isTeamRole(x.role))];
                   return (
                     <Link key={p.id} className="prow" href={`/projects/${p.id}`}>
@@ -182,6 +228,7 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
                       </span>
                     </Link>
                   );
+                })];
                 })
               ) : (
                 <div className="empty">{admin ? "No projects yet. Create the first one with + New Project." : "You haven't been assigned to a project yet."}</div>
@@ -190,6 +237,19 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
           </section>
         </div>
         <aside className="col">
+          {tools.length > 0 && (
+            <section>
+              <div className="sec-h"><h2>Tools</h2></div>
+              <div className="box dash-tools">
+                {tools.map((t) => (
+                  <a key={t.key} href={t.url} {...(t.external ? { target: "_blank", rel: "noreferrer" } : {})}>
+                    <b>{t.name} <span className="navi-ext">↗</span></b>
+                    <small>{t.blurb}</small>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
           {photos.length > 0 && (
             <section>
               <div className="sec-h"><h2>Recent Photos</h2></div>
@@ -247,6 +307,11 @@ async function ClientDashboard({ viewerName, projectId, viewerId }: { viewerName
   const urls = await signUrls(supabase, [...photos, ...docs].map((f) => f.storage_path));
   const { data: proposals } = await supabase.rpc("client_proposals", { p_project: project.id });
   const waiting = ((proposals ?? []) as { id: string; kind: string; status: string }[]).filter((p) => p.status === "pending");
+  const { data: invData } = await supabase.rpc("client_invoices", { p_project: project.id });
+  const invoices = (Array.isArray(invData) ? invData : []) as { amount: number; paid_total: number }[];
+  const billed = invoices.reduce((n, i) => n + Number(i.amount), 0);
+  const balance = billed - invoices.reduce((n, i) => n + Number(i.paid_total), 0);
+  const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
   return (
     <div className="dash">
@@ -310,6 +375,19 @@ async function ClientDashboard({ viewerName, projectId, viewerId }: { viewerName
               {docs.length > 0 && <FileList files={docs} urls={urls} />}
               {!files.length && <div className="empty">Documents your team shares will show up here.</div>}
             </div>
+          </section>
+          <section>
+            <div className="sec-h"><h2>Invoices</h2><Link className="linkbtn" href={`/projects/${project.id}/invoices`}>View all</Link></div>
+            <Link className="box dash-inv" href={`/projects/${project.id}/invoices`}>
+              {invoices.length ? (
+                <>
+                  <span><small>Billed</small><b>{money(billed)}</b></span>
+                  <span className={balance > 0.005 ? "due" : ""}><small>Balance</small><b>{money(balance)}</b></span>
+                </>
+              ) : (
+                <span className="empty" style={{ gridColumn: "1 / -1" }}>No invoices yet.</span>
+              )}
+            </Link>
           </section>
           <section>
             <div className="sec-h"><h2>Your Beshara Team</h2></div>

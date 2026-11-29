@@ -3,7 +3,6 @@ import ProjectSwitcher from "@/components/ProjectSwitcher";
 import Rail from "@/components/Rail";
 import InstallNudge from "@/components/InstallNudge";
 import ServiceWorker from "@/components/ServiceWorker";
-import { HQ_URL } from "@/lib/apps";
 import { getMe } from "@/lib/auth";
 import { getAccess } from "@/lib/access";
 import { LEAD_FILTER } from "@/lib/jobs";
@@ -24,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const supabase = await createClient();
   // Leads live in the office tools, not in the project list.
   // Clients see whatever they've been invited to (a lead too, to sign its proposal).
-  const base = supabase.from("projects").select("id, name, town, phase, primary_client_id");
+  const base = supabase.from("projects").select("id, name, town, phase, status, primary_client_id");
   const { data } = await (me.role === "client" ? base : base.not("status", "in", LEAD_FILTER)).order("created_at");
   const all = data ?? [];
   const unreadRows = preview || viewAs ? [] : await myUnread();
@@ -46,16 +45,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (viewAsPicker && viewAs && !viewAsPicker.some((p) => p.id === viewAs.profile.id))
     viewAsPicker.push({ id: viewAs.profile.id, name: viewAs.profile.full_name || viewAs.profile.email, role: "Client" });
   const canCreate = !previewProject && !viewAs && (await allowed(me.role, "pm_create_projects"));
+  // A client's menu shows Proposals once something has been sent to them.
+  const { data: sent } = isClient && projects[0] ? await supabase.rpc("client_proposals", { p_project: projects[0].id }) : { data: [] };
 
   return (
     <div className="app">
       <ServiceWorker />
       <header className="top">
-        {me.role === "client" ? (
-          <Link href="/" className="logo" aria-label="Beshara Builders, go to dashboard" />
-        ) : (
-          <a href={HQ_URL} className="logo" aria-label="Beshara HQ" />
-        )}
+        <Link href="/" className="logo" aria-label="Beshara Builders, go to dashboard" />
         <span className="hub">OnSite</span>
         {viewAsPicker && <ViewAsPicker people={viewAsPicker} current={viewAs?.profile.id ?? null} site="" />}
         <Link href="/account" className="userchip" title="Your account">
@@ -90,9 +87,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           projects={projects}
           isClient={isClient}
           isAdmin={isAdmin}
+          isOwner={me.role === "owner" && !previewProject && !viewAs}
           canCreate={canCreate}
           office={!isClient && !previewProject && !viewAs && (await getAccess()).seesNumbers}
           unread={unreadProjects}
+          proposals={Array.isArray(sent) ? sent.length : 0}
         />
         <main className="panel work">{children}</main>
       </div>

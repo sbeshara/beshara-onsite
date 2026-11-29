@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getAccess } from "@/lib/access";
 import { billing, INVOICE_LABEL } from "@/lib/billing";
@@ -16,6 +17,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
   const { qbo } = await searchParams;
   const { me } = await getAccess();
   const canSend = me.role === "owner" || me.role === "admin";
+  if (!canSend) redirect("/"); // invoicing is for the Owner and Admin
   const supabase = await createClient();
   const [{ steps, invoices }, { data: jobs }, conn] = await Promise.all([
     billing(supabase),

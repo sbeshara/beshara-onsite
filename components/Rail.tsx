@@ -2,76 +2,126 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PHASES } from "@/lib/constants";
-import { BookIcon, DocIcon, GridIcon, HardHatIcon, PeopleIcon, UploadIcon, ChatIcon } from "./Icons";
+import { BookIcon, ChatIcon, DocIcon, GridIcon, HardHatIcon, PeopleIcon, UploadIcon } from "./Icons";
 
-type P = { id: string; name: string; town: string; phase: number };
+type P = { id: string; name: string; town: string; phase: number; status?: string | null };
 
-// The team sees projects grouped by phase, jobs in construction first.
-const GROUP_ORDER = [2, 1, 0, 4];
+// The team's jobs, in sections by status like JobTread: what's being built
+// first, finished jobs folded away at the bottom.
+const SECTIONS = ["Construction", "Permitting", "Preconstruction", "Approved", "Complete"] as const;
 
-// Side menu: Dashboard, then Projects (grouped by phase for the team), then
-// the team's tools, which stay pinned at the bottom while projects scroll.
-// The logo in the header goes to Beshara HQ.
+// The side menu.
+// Team: Dashboard, the office tools (for the people who see numbers), the
+// jobs in status sections, then Manage.
+// Clients: no project list (they have one job), just their own things.
 export default function Rail({
   projects,
   isClient,
   isAdmin,
+  isOwner = false,
   canCreate = isAdmin,
   office = false,
   unread,
+  proposals = 0,
 }: {
   projects: P[];
   isClient: boolean;
-  isAdmin: boolean;
+  isAdmin: boolean; // Owner or Admin
+  isOwner?: boolean;
   canCreate?: boolean;
-  office?: boolean; // sees the office tools: jobs and leads, customers, catalog
+  office?: boolean; // Owner, Admin, Senior PM, Preconstruction Manager
   unread: string[];
+  proposals?: number; // documents sent to the client
 }) {
   const path = usePathname();
-  const heading = isClient ? (projects.length > 1 ? "Your Projects" : "Your Project") : isAdmin ? "All Projects" : "Your Projects";
-  const grouped = !isClient && projects.length > 3;
-  const link = (p: P, showPhase: boolean) => {
+  const on = (href: string, exact = false) => (exact ? path === href : path === href || path.startsWith(`${href}/`));
+  const nav = (href: string, icon: React.ReactNode, label: React.ReactNode, current = on(href)) => (
+    <Link key={href} className="navi" href={href} aria-current={current ? "page" : undefined}>
+      {icon} {label}
+    </Link>
+  );
+
+  if (isClient) {
+    // The client's job: with more than one, they pick it at the top.
+    const current = projects.find((p) => path.startsWith(`/projects/${p.id}`)) ?? projects[0];
+    const base = current ? `/projects/${current.id}` : "";
+    const newMsgs = current && unread.includes(current.id);
+    return (
+      <nav className="panel rail" aria-label="Main">
+        <div className="rail-sec">
+          {projects.length > 1 && (
+            <div className="rail-pick">
+              {projects.map((p) => (
+                <Link key={p.id} className={`chip ${p.id === current?.id ? "on" : ""}`} href={`/projects/${p.id}`} aria-pressed={p.id === current?.id}>{p.name}</Link>
+              ))}
+            </div>
+          )}
+          {nav("/", <GridIcon />, "Home", path === "/")}
+          {current && (
+            <>
+              {nav(base, <ChatIcon />, <>Messages{newMsgs && <span className="newb" aria-label="New messages">New</span>}</>, path === base || path.startsWith(`${base}/chats`))}
+              {nav(`${base}/files`, <DocIcon />, "Files")}
+              {proposals > 0 && nav(`${base}/proposals`, <BookIcon />, "Proposals")}
+              {nav(`${base}/invoices`, <DocIcon />, "Invoices")}
+            </>
+          )}
+          {nav("/account", <PeopleIcon />, "Your Account")}
+        </div>
+      </nav>
+    );
+  }
+
+  const link = (p: P) => {
     const current = path.startsWith(`/projects/${p.id}`);
     return (
       <Link key={p.id} className="proj" href={`/projects/${p.id}`} aria-current={current ? "page" : undefined}>
         <span className={`pdot ph${p.phase}`} aria-hidden="true" />
         <span className="n">{p.name}</span>
         {unread.includes(p.id) && !current ? <span className="newb" aria-label="New messages">New</span> : <span />}
-        {(p.town || showPhase) && <span className="m">{[p.town, showPhase ? PHASES[p.phase] : ""].filter(Boolean).join(" · ")}</span>}
+        {p.town && <span className="m">{p.town}</span>}
       </Link>
     );
   };
+  const sectionOf = (p: P) => (SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction";
+
   return (
     <nav className="panel rail" aria-label="Main">
       <div className="rail-sec">
-        <Link className="navi" href="/" aria-current={path === "/" ? "page" : undefined}>
-          <GridIcon /> {isClient ? "Home" : "Dashboard"}
-        </Link>
+        {nav("/", <GridIcon />, "Dashboard", path === "/")}
       </div>
+
+      {office && (
+        <div className="rail-sec rail-office">
+          <h2>Office</h2>
+          {nav("/office", <HardHatIcon />, "Jobs", path === "/office" || path.startsWith("/office/jobs"))}
+          {nav("/office/customers", <PeopleIcon />, "Customers")}
+          {nav("/office/documents", <BookIcon />, "Documents")}
+          {nav("/office/catalog", <BookIcon />, "Catalog")}
+          {isAdmin && nav("/office/invoicing", <DocIcon />, "Invoicing")}
+        </div>
+      )}
 
       <div className="rail-sec rail-projects">
         <div className="rail-h">
-          <h2>{heading}</h2>
-          {!isClient && <span className="rail-count">{projects.length}</span>}
+          <h2>{isAdmin || office ? "Jobs" : "Your Jobs"}</h2>
+          <span className="rail-count">{projects.length}</span>
         </div>
         <div className="rail-scroll">
-          {grouped
-            ? GROUP_ORDER.map((ph) => {
-                const list = projects.filter((p) => p.phase === ph);
-                if (!list.length) return null;
-                return (
-                  <details key={ph} className={`pgroup ph${ph}`} open={ph !== 4 || list.some((p) => path.startsWith(`/projects/${p.id}`))}>
-                    <summary>
-                      <span>{PHASES[ph]}</span>
-                      <span className="pg-count">{list.length}</span>
-                    </summary>
-                    {list.map((p) => link(p, false))}
-                  </details>
-                );
-              })
-            : projects.map((p) => link(p, true))}
-          {projects.length === 0 && <p className="upl" style={{ padding: "4px 16px" }}>No projects yet.</p>}
+          {SECTIONS.map((s) => {
+            const list = projects.filter((p) => sectionOf(p) === s);
+            if (!list.length) return null;
+            const here = list.some((p) => path.startsWith(`/projects/${p.id}`));
+            return (
+              <details key={s} className={`pgroup st-${s.toLowerCase()}`} open={s !== "Complete" || here}>
+                <summary>
+                  <span>{s}</span>
+                  <span className="pg-count">{list.length}</span>
+                </summary>
+                {list.map(link)}
+              </details>
+            );
+          })}
+          {projects.length === 0 && <p className="upl" style={{ padding: "4px 16px" }}>No jobs yet.</p>}
           {canCreate && (
             <Link className="navi newp" href="/projects/new" aria-current={path === "/projects/new" ? "page" : undefined}>
               + New Project
@@ -80,54 +130,16 @@ export default function Rail({
         </div>
       </div>
 
-      {office && (
-        <div className="rail-sec rail-tools">
-          <h2>Office</h2>
-          <Link className="navi" href="/office" aria-current={path === "/office" || path.startsWith("/office/jobs") ? "page" : undefined}>
-            <HardHatIcon /> Jobs &amp; Leads
-          </Link>
-          <Link className="navi" href="/office/customers" aria-current={path.startsWith("/office/customers") ? "page" : undefined}>
-            <PeopleIcon /> Customers
-          </Link>
-          <Link className="navi" href="/office/documents" aria-current={path.startsWith("/office/documents") ? "page" : undefined}>
-            <BookIcon /> Documents
-          </Link>
-          <Link className="navi" href="/office/invoicing" aria-current={path.startsWith("/office/invoicing") ? "page" : undefined}>
-            <DocIcon /> Invoicing
-          </Link>
-          <Link className="navi" href="/office/catalog" aria-current={path.startsWith("/office/catalog") ? "page" : undefined}>
-            <BookIcon /> Catalog
-          </Link>
-          {isAdmin && (
-            <Link className="navi" href="/office/import" aria-current={path.startsWith("/office/import") ? "page" : undefined}>
-              <UploadIcon /> JobTread Import
-            </Link>
-          )}
-        </div>
-      )}
-      {!isClient && (
-        <div className="rail-sec rail-tools">
-          <h2>Manage</h2>
-          <a className="navi" href={process.env.NEXT_PUBLIC_REPORTS_URL ?? "https://reports.besharabuilders.com"} target="_blank" rel="noreferrer">
-            <DocIcon /> Progress Reports <span className="navi-ext">↗</span>
-          </a>
-          {isAdmin && (
-            <Link className="navi" href="/team" aria-current={path === "/team" ? "page" : undefined}>
-              <PeopleIcon /> Team &amp; Access
-            </Link>
-          )}
-          {isAdmin && (
-            <Link className="navi" href="/broadcast" aria-current={path === "/broadcast" ? "page" : undefined}>
-              <ChatIcon /> Message All Clients
-            </Link>
-          )}
-          {isAdmin && (
-            <Link className="navi" href="/basecamp" aria-current={path === "/basecamp" ? "page" : undefined}>
-              <UploadIcon /> Basecamp Import
-            </Link>
-          )}
-        </div>
-      )}
+      <div className="rail-sec rail-tools">
+        <h2>Manage</h2>
+        <a className="navi" href={process.env.NEXT_PUBLIC_REPORTS_URL ?? "https://reports.besharabuilders.com"} target="_blank" rel="noreferrer">
+          <DocIcon /> Progress Reports <span className="navi-ext">↗</span>
+        </a>
+        {isAdmin && nav("/team", <PeopleIcon />, "Team & Access", on("/team", true))}
+        {isAdmin && nav("/broadcast", <ChatIcon />, "Message All Clients", on("/broadcast", true))}
+        {isOwner && nav("/office/import", <UploadIcon />, "JobTread Import")}
+        {isOwner && nav("/basecamp", <UploadIcon />, "Basecamp Import", on("/basecamp", true))}
+      </div>
     </nav>
   );
 }

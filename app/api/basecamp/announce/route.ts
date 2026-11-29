@@ -2,14 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getMe } from "@/lib/auth";
 import { BasecampError, connection } from "@/lib/basecamp";
 import { announce } from "@/lib/basecamp-announce";
-import { isAdminRole } from "@/lib/types";
 
 export const maxDuration = 120;
 
 // Posts the announcement on one project's Basecamp Message Board.
 export async function POST(req: NextRequest) {
   const me = await getMe();
-  if (!isAdminRole(me.role)) return NextResponse.json({ error: "Only the Principal Contractor or Admin can do that." }, { status: 403 });
+  if (me.role !== "owner") return NextResponse.json({ error: "Only the Principal Contractor can import from Basecamp." }, { status: 403 });
   let body: { projectId?: unknown; subject?: unknown; body?: unknown };
   try {
     body = await req.json();

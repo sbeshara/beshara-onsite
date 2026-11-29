@@ -11,6 +11,29 @@ export default function ProjectSwitcher({ projects, isClient, isAdmin, canCreate
   const current =
     projects.find((p) => path.startsWith(`/projects/${p.id}`))?.id ??
     (["/team", "/projects/new", "/account"].includes(path) ? path : "/");
+  // Clients: their own sections, no project list.
+  if (isClient) {
+    const job = projects.find((p) => path.startsWith(`/projects/${p.id}`)) ?? projects[0];
+    const base = job ? `/projects/${job.id}` : "";
+    const here = !job ? path : path === base || path.startsWith(`${base}/chats`) ? base : ["files", "proposals", "invoices"].map((s) => `${base}/${s}`).find((s) => path.startsWith(s)) ?? path;
+    return (
+      <select className="proj-select" aria-label="Go to" value={here} onChange={(e) => go(e.target.value)}>
+        <option value="/">Home</option>
+        {job && (
+          <>
+            <option value={base}>Messages</option>
+            <option value={`${base}/files`}>Files</option>
+            <option value={`${base}/proposals`}>Proposals</option>
+            <option value={`${base}/invoices`}>Invoices</option>
+          </>
+        )}
+        {projects.length > 1 && <optgroup label="Your Jobs">{projects.map((p) => <option key={p.id} value={`/projects/${p.id}`}>{p.name}</option>)}</optgroup>}
+        <option value="/account">Your Account</option>
+        <option value="signout">Sign Out</option>
+        {![`/`, base, `${base}/files`, `${base}/proposals`, `${base}/invoices`, "/account"].includes(here) && <option value={here} hidden>{job?.name ?? "Here"}</option>}
+      </select>
+    );
+  }
 
   function go(value: string) {
     if (value === "signout") {

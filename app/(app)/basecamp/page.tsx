@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
 
 export default async function BasecampPage({ searchParams }: { searchParams: Promise<{ error?: string; connected?: string }> }) {
   const me = await getMe();
-  if (!isAdminRole(me.role)) redirect("/");
+  if (me.role !== "owner") redirect("/");
   const q = await searchParams;
   let conn = null;
   let connError = "";

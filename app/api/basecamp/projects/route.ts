@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import { getMe } from "@/lib/auth";
 import { BasecampError, bcAll, connection, type BcProject } from "@/lib/basecamp";
-import { isAdminRole } from "@/lib/types";
 
 export const maxDuration = 60;
 
 // Every Basecamp project the connected person can see, active and archived.
 export async function GET() {
   const me = await getMe();
-  if (!isAdminRole(me.role)) return NextResponse.json({ error: "Only the Principal Contractor or Admin can import from Basecamp." }, { status: 403 });
+  if (me.role !== "owner") return NextResponse.json({ error: "Only the Principal Contractor can import from Basecamp." }, { status: 403 });
   try {
     const conn = await connection();
     if (!conn) return NextResponse.json({ error: "Basecamp isn't connected." }, { status: 400 });
