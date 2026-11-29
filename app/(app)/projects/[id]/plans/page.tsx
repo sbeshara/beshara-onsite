@@ -26,6 +26,9 @@ export default async function PlansPage({ params }: { params: Promise<{ id: stri
     seesNumbers ? supabase.from("estimate_items").select("name, measurement_id, estimates!inner(project_id, seq, kind)").eq("estimates.project_id", id).not("measurement_id", "is", null) : Promise.resolve({ data: [] }),
     supabase.from("projects").select("job_number, name").eq("id", id).maybeSingle(),
   ]);
+  // Archived plan sets (read on their own so this works before the database update).
+  const { data: arch } = await supabase.from("plan_files").select("id, archived_at").eq("project_id", id).not("archived_at", "is", null);
+  const archived = new Map((arch ?? []).map((a) => [a.id as string, a.archived_at as string]));
   const paths = (files ?? []).map((f) => f.storage_path);
   const { data: signed } = paths.length ? await supabase.storage.from("plans").createSignedUrls(paths, 60 * 60 * 6) : { data: [] };
   const url = Object.fromEntries((signed ?? []).map((s) => [s.path, s.signedUrl]));
@@ -38,7 +41,7 @@ export default async function PlansPage({ params }: { params: Promise<{ id: stri
       projectId={id}
       meId={me.id}
       jobLabel={[job?.job_number, job?.name].filter(Boolean).join(" ")}
-      files={((files ?? []) as Omit<PlanFile, "url">[]).map((f) => ({ ...f, url: url[f.storage_path] ?? "" }))}
+      files={((files ?? []) as Omit<PlanFile, "url" | "archived_at">[]).map((f) => ({ ...f, url: url[f.storage_path] ?? "", archived_at: archived.get(f.id) ?? null }))}
       sheets={(sheets ?? []) as Sheet[]}
       measurements={(measures ?? []) as Measurement[]}
       markups={(markups ?? []) as Markup[]}

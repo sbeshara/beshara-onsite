@@ -12,7 +12,7 @@ import {
   type MeasureKind, type Measurement, type Pt,
 } from "@/lib/takeoff";
 
-export type PlanFile = { id: string; name: string; storage_path: string; page_count: number; url: string };
+export type PlanFile = { id: string; name: string; storage_path: string; page_count: number; url: string; archived_at?: string | null };
 export type Sheet = {
   id: string; plan_file_id: string; page_number: number; name: string; width_pt: number; height_pt: number;
   scale_in_per_ft: number | null; points_per_foot: number | null; position: number;
@@ -55,7 +55,7 @@ export default function PlansWorkspace(props: {
   const [sheets, setSheets] = useState(props.sheets);
   const [measures, setMeasures] = useState(props.measurements);
   const [markups, setMarkups] = useState(props.markups);
-  const [curId, setCurId] = useState<string | null>(props.sheets[0]?.id ?? null);
+  const [curId, setCurId] = useState<string | null>((props.sheets.find((s) => !props.files.find((f) => f.id === s.plan_file_id)?.archived_at) ?? props.sheets[0])?.id ?? null);
   const [tool, setTool] = useState<Tool>("pan");
   const [markColor, setMarkColor] = useState(MARKUP_COLORS[0]);
   const [sel, setSel] = useState<string | null>(null);
@@ -66,6 +66,18 @@ export default function PlansWorkspace(props: {
   const [textAt, setTextAt] = useState<Pt | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  // Archive or restore a plan set: archived sets fold away at the bottom of the list.
+  async function archiveSet(f: PlanFile, on: boolean) {
+    const at = on ? new Date().toISOString() : null;
+    setFiles((all) => all.map((x) => (x.id === f.id ? { ...x, archived_at: at } : x)));
+    const { error } = await supabase.from("plan_files").update({ archived_at: at }).eq("id", f.id);
+    if (error) {
+      setFiles((all) => all.map((x) => (x.id === f.id ? { ...x, archived_at: f.archived_at ?? null } : x)));
+      setMsg({ error: "Couldn't move that plan set. Try again." });
+    } else if (on && sheets.find((s) => s.id === curId)?.plan_file_id === f.id) {
+      setCurId(sheets.find((s) => s.plan_file_id !== f.id && !files.find((x) => x.id === s.plan_file_id)?.archived_at)?.id ?? null);
+    }
+  }
   const cur = sheets.find((s) => s.id === curId) ?? null;
   const curFile = cur ? files.find((f) => f.id === cur.plan_file_id) ?? null : null;
 
@@ -563,9 +575,9 @@ export default function PlansWorkspace(props: {
           + Upload plans
           <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
         </label>
-        {files.map((f) => (
+        {files.filter((f) => !f.archived_at).map((f) => (
           <div key={f.id} className="pl-set">
-            <small className="pl-setname">{f.name}</small>
+            <small className="pl-setname">{f.name}<button className="pl-arch" onClick={() => archiveSet(f, true)} title="Move this plan set to the Archive">Archive</button></small>
             {sheets.filter((s) => s.plan_file_id === f.id).map((s) => (
               <button key={s.id} className="pl-sheet" aria-current={s.id === curId} onClick={() => { draft.current = null; setCurId(s.id); setSel(null); }}>
                 <b>{s.name}</b>
@@ -575,7 +587,22 @@ export default function PlansWorkspace(props: {
             ))}
           </div>
         ))}
-        {!files.length && <p className="fine">Upload the drawings as a PDF. Each page becomes a sheet you can scale, measure and mark up.</p>}
+        {!files.some((f) => !f.archived_at) && <p className="fine">Upload the drawings as a PDF. Each page becomes a sheet you can scale, measure and mark up.</p>}
+        {files.some((f) => f.archived_at) && (
+          <details className="pl-archive">
+            <summary>Archive <span className="pg-count">{files.filter((f) => f.archived_at).length}</span></summary>
+            {files.filter((f) => f.archived_at).map((f) => (
+              <div key={f.id} className="pl-set">
+                <small className="pl-setname">{f.name}<button className="pl-arch" onClick={() => archiveSet(f, false)}>Restore</button></small>
+                {sheets.filter((s) => s.plan_file_id === f.id).map((s) => (
+                  <button key={s.id} className="pl-sheet" aria-current={s.id === curId} onClick={() => { draft.current = null; setCurId(s.id); setSel(null); }}>
+                    <b>{s.name}</b>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </details>
+        )}
       </nav>
 
       <section className="pl-main">

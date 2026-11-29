@@ -43,6 +43,10 @@ export type FileRow = {
   created_at: string;
   source_id?: string | null;
   source_folder?: string | null; // Basecamp Docs & Files folder it came from
+  archived_at?: string | null; // tucked into the Archive folder
+  approval?: "approved" | "declined" | null; // the client's answer on a Selections & Finishes photo
+  approval_by?: string | null;
+  approval_at?: string | null;
 };
 
 export type Message = {

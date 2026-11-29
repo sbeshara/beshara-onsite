@@ -94,7 +94,7 @@ export default async function Dashboard() {
 }
 
 const NO_PROJECT = "00000000-0000-0000-0000-000000000000";
-const ACT_ICON: Record<Activity["kind"], string> = { message: "💬", file: "📎", log: "📝", view: "👁", signed: "✍️", declined: "✕", payment: "$" };
+const ACT_ICON: Record<Activity["kind"], string> = { message: "💬", file: "📎", log: "📝", view: "👁", signed: "✍️", declined: "✕", payment: "$", finish: "✓" };
 function ago(iso: string) {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "just now";

@@ -1188,3 +1188,33 @@ textarea.sheet-in{height:27px}
 .rm-box input:disabled{cursor:default}
 .rm-box span{font-size:10px;opacity:.6}
 .rm-box small{font-size:10.5px!important;color:var(--muted)}
+/* Tucked-away sections (declined, archive) */
+.tucked{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-top:16px;overflow:hidden}
+.tucked>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;background:var(--sunk);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tucked>summary::-webkit-details-marker{display:none}
+.tucked>summary::before{content:"▸";font-size:11px}
+.tucked[open]>summary::before{content:"▾"}
+.tucked>summary .fine{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+.tucked>summary .pg-count{margin-left:0}
+.tucked .box{border:0;border-radius:0}
+.pl-setname{display:flex;align-items:center;gap:6px}
+.pl-arch{margin-left:auto;border:0;background:none;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;padding:0 2px;text-transform:none;letter-spacing:0}
+.pl-arch:hover{color:var(--brand)}
+.pl-archive{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.pl-archive>summary{cursor:pointer;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px;align-items:center}
+.folder.ok{color:var(--brand)}
+.folder.arch{opacity:.75}
+.appr{display:block;font-size:12px;font-weight:600}
+.appr.approved{color:var(--brand)}
+.appr.declined{color:#B3261E}
+/* Selections & Finishes approvals */
+.phwrap{display:inline-flex;flex-direction:column;gap:6px;margin:4px 8px 4px 0;vertical-align:top}
+.phwrap .phbtn{margin:0}
+.appbar{font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:8px;background:var(--sunk);color:var(--muted);max-width:260px}
+.appbar.approved{background:var(--brand-soft);color:var(--brand)}
+.appbar.declined{background:#FDECEA;color:#B3261E}
+.appbar.ask{display:flex;align-items:center;gap:6px;background:var(--client-soft);color:var(--client)}
+.appbar.ask span{margin-right:auto}
+.appbar.ask button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)}
+.appbar.ask button.on.yes{background:var(--brand);border-color:var(--brand);color:#fff}
+.appbar.ask button.on.no{background:#B3261E;border-color:#B3261E;color:#fff}

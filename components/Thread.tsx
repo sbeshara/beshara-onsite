@@ -37,6 +37,19 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
   const listRef = useRef<HTMLDivElement>(null);
   const pane = useChatPane();
 
+  // Selections & Finishes: the client approves each photo the team posts.
+  const selections = /selection/i.test(chat.name);
+  async function answer(fileId: string, choice: "approved" | "declined" | null) {
+    const patch = (fn: (f: FileRow) => FileRow) => setMessages((all) => all.map((m) => ({ ...m, files: (m.files ?? []).map((f) => (f.id === fileId ? fn(f) : f)) })));
+    const before = messages.flatMap((m) => m.files ?? []).find((f) => f.id === fileId);
+    patch((f) => ({ ...f, approval: choice, approval_by: choice ? me.id : null, approval_at: choice ? new Date().toISOString() : null }));
+    const { error } = await supabase.rpc("set_file_approval", { p_file: fileId, p_choice: choice });
+    if (error) {
+      if (before) patch(() => before);
+      setError(error.message || "Couldn't save your answer. Try again.");
+    }
+  }
+
   const urlsRef = useRef(urls);
   urlsRef.current = urls;
 
@@ -230,12 +243,17 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
                   {m.body && <MessageBody text={m.body} urls={urls} />}
                   {(m.files ?? []).filter((f) => !m.body.includes(`data-path="${f.storage_path}"`)).map((f) => {
                     const url = urls[f.storage_path];
+                    const uploader = f.uploaded_by ? people[f.uploaded_by] : undefined;
+                    const needsOk = selections && !chat.is_internal && !!uploader && isTeamRole(uploader.role);
                     return isImage(f.mime_type, f.name) && url ? (
-                      <a key={f.id} className="phbtn" href={url} target="_blank" rel="noreferrer">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={url} alt={f.name} loading="lazy" />
-                        <span>{f.name}</span>
-                      </a>
+                      <div key={f.id} className={needsOk ? "phwrap" : undefined} style={needsOk ? undefined : { display: "contents" }}>
+                        <a className="phbtn" href={url} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={f.name} loading="lazy" />
+                          <span>{f.name}</span>
+                        </a>
+                        {needsOk && <Approval file={f} canAnswer={me.role === "client" && !readOnly} who={f.approval_by ? people[f.approval_by]?.full_name : undefined} onAnswer={(choice) => answer(f.id, choice)} />}
+                      </div>
                     ) : (
                       <a key={f.id} className="attach" href={url} target="_blank" rel="noreferrer">
                         <DocIcon />
@@ -275,6 +293,25 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
         onDroppedTaken={takeDropped}
       />
       )}
+    </div>
+  );
+}
+
+// Yes / No on a Selections & Finishes photo. The client answers; the team sees the answer.
+function Approval({ file, canAnswer, who, onAnswer }: { file: FileRow; canAnswer: boolean; who?: string; onAnswer: (choice: "approved" | "declined" | null) => void }) {
+  const when = file.approval_at ? shortDate(file.approval_at) : "";
+  if (!canAnswer) {
+    return (
+      <div className={`appbar ${file.approval ?? "wait"}`}>
+        {file.approval === "approved" ? `✓ Approved${who ? ` by ${who}` : ""}${when ? ` · ${when}` : ""}` : file.approval === "declined" ? `✕ Not approved${who ? ` by ${who}` : ""}${when ? ` · ${when}` : ""}` : "Waiting for the client's approval"}
+      </div>
+    );
+  }
+  return (
+    <div className="appbar ask" role="group" aria-label={`Approve ${file.name}?`}>
+      <span>Approve this?</span>
+      <button className={file.approval === "approved" ? "on yes" : "yes"} aria-pressed={file.approval === "approved"} onClick={() => onAnswer(file.approval === "approved" ? null : "approved")}>✓ Yes</button>
+      <button className={file.approval === "declined" ? "on no" : "no"} aria-pressed={file.approval === "declined"} onClick={() => onAnswer(file.approval === "declined" ? null : "declined")}>✕ No</button>
     </div>
   );
 }

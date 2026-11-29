@@ -19,14 +19,14 @@ export default async function ProposalsPage({ params, searchParams }: { params: 
   const v = await projectViewer(id);
   const { data } = await (await createClient()).rpc("client_proposals", { p_project: id });
   const docs = (data ?? []) as Doc[];
-  const doc = docs.find((d) => d.id === want) ?? docs.find((d) => d.status === "pending") ?? docs[0];
+  const doc = docs.find((d) => d.id === want) ?? docs.find((d) => d.status === "pending") ?? docs.find((d) => d.status !== "denied") ?? docs[0];
   const canSign = me.role === "client" && !v.readOnly;
   if (doc && me.role === "client" && !v.readOnly) await (await createClient()).rpc("record_estimate_view", { p_estimate: doc.id });
   return (
     <div className="page">
       {docs.length > 1 && (
         <div className="chips" role="tablist" aria-label="Proposals">
-          {docs.map((d) => (
+          {docs.filter((d) => d.status !== "denied").map((d) => (
             <Link key={d.id} className="chip" href={`/projects/${id}/proposals?doc=${d.id}`} aria-pressed={d.id === doc?.id}>
               {d.kind} {d.copy.number} · {LABEL[d.status]}
             </Link>
@@ -48,7 +48,19 @@ export default async function ProposalsPage({ params, searchParams }: { params: 
             <div className="paper-sign">Waiting for the client to sign. {me.role !== "client" ? "Only the client can sign here." : ""}</div>
           )}
         </ProposalDoc>
-      ) : (
+      ) : null}
+      {/* Declined ones, folded away at the bottom. */}
+      {docs.some((d) => d.status === "denied") && (
+        <details className="tucked" open={doc?.status === "denied"}>
+          <summary>Declined <span className="pg-count">{docs.filter((d) => d.status === "denied").length}</span></summary>
+          <div className="chips" style={{ padding: 12 }}>
+            {docs.filter((d) => d.status === "denied").map((d) => (
+              <Link key={d.id} className="chip" href={`/projects/${id}/proposals?doc=${d.id}`} aria-pressed={d.id === doc?.id}>{d.kind} {d.copy.number}</Link>
+            ))}
+          </div>
+        </details>
+      )}
+      {!doc && (
         <p className="empty">No proposals yet. When Beshara Builders sends one, it shows up here to review and sign.</p>
       )}
     </div>

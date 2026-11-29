@@ -35,15 +35,22 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
   // Files from Basecamp get two folders (post attachments, and its Docs &
   // Files) rather than one per imported post.
   const importedChats = new Set(chats.filter((c) => c.imported).map((c) => c.id));
+  // Archived files only show in the Archive folder; approved finishes also
+  // collect in their own folder.
   const inFolder = (f: Item, id: string) =>
+    id === "archive" ? !!f.archived_at :
+    f.archived_at ? false :
+    id === "approved" ? f.approval === "approved" :
     id === "all" ||
     (id === "direct" ? !f.chat_id && !f.source_folder : id === "bc-posts" ? !!f.chat_id && importedChats.has(f.chat_id) : id === "bc-files" ? !f.chat_id && !!f.source_folder : f.chat_id === id);
   const folders = [
     { id: "all", label: "All Files", kind: "all" },
+    ...(files.some((f) => f.approval === "approved" && !f.archived_at) ? [{ id: "approved", label: "Approved Finishes", kind: "ok" }] : []),
     ...chats.filter((c) => !c.imported).map((c) => ({ id: c.id, label: c.name, kind: c.is_internal ? "int" : "cli" })),
     { id: "direct", label: "Uploaded Here", kind: "direct" },
     ...(importedChats.size ? [{ id: "bc-posts", label: "Basecamp Posts", kind: "bc" }] : []),
     ...(files.some((f) => !f.chat_id && f.source_folder) ? [{ id: "bc-files", label: "Basecamp Docs & Files", kind: "bc" }] : []),
+    ...(files.some((f) => f.archived_at) ? [{ id: "archive", label: "Archive", kind: "arch" }] : []),
   ].map((g) => ({ ...g, count: files.filter((f) => inFolder(f, g.id)).length }));
   const inChat = chats.find((c) => c.id === filter);
   const list = files.filter((f) => inFolder(f, filter));
@@ -90,6 +97,16 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
     router.refresh();
   }
 
+  async function archive(f: Item, on: boolean) {
+    const at = on ? new Date().toISOString() : null;
+    setFiles((all) => all.map((x) => (x.id === f.id ? { ...x, archived_at: at } : x)));
+    const { error } = await createClient().from("files").update({ archived_at: at }).eq("id", f.id);
+    if (error) {
+      setFiles((all) => all.map((x) => (x.id === f.id ? { ...x, archived_at: f.archived_at ?? null } : x)));
+      setError("Couldn't move that file. Try again.");
+    }
+  }
+
   async function toggle(f: Item) {
     const next = !f.is_internal;
     setFiles((all) => all.map((x) => (x.id === f.id ? { ...x, is_internal: next } : x)));
@@ -126,6 +143,10 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
             "Attachments from Basecamp Message Board posts"
           ) : filter === "bc-files" ? (
             "Basecamp Docs & Files, with their original folders"
+          ) : filter === "approved" ? (
+            "Finishes the client approved in Selections & Finishes"
+          ) : filter === "archive" ? (
+            "Archived files, out of the way. Restore one to put it back."
           ) : (
             "Every file on this project"
           )}
@@ -165,6 +186,7 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
                 <th className="col-date">Date</th>
                 <th className="col-size">Size</th>
                 {team && <th>Who Sees It</th>}
+                {team && !readOnly && <th />}
               </tr>
             </thead>
             <tbody>
@@ -183,7 +205,10 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
                         <span>{f.name}</span>
                       </a>
                     </td>
-                    <td>{f.chat_id ? chatName[f.chat_id] ?? "Chat" : f.source_folder ? `Basecamp · ${f.source_folder}` : "Files Tab"}</td>
+                    <td>
+                      {f.chat_id ? chatName[f.chat_id] ?? "Chat" : f.source_folder ? `Basecamp · ${f.source_folder}` : "Files Tab"}
+                      {f.approval && <small className={`appr ${f.approval}`}>{f.approval === "approved" ? "✓ Approved" : "✕ Not approved"}{f.approval_by && names[f.approval_by] ? ` by ${names[f.approval_by]}` : ""}{f.approval_at ? ` · ${shortDate(f.approval_at)}` : ""}</small>}
+                    </td>
                     <td className="col-by">{(f.uploaded_by && names[f.uploaded_by]) || ""}</td>
                     <td className="num col-date">{shortDate(f.created_at)}</td>
                     <td className="num col-size">{fileSize(f.size_bytes)}</td>
@@ -193,6 +218,9 @@ export default function FilesView({ projectId, files: initial, chats, urls, name
                           {f.is_internal ? <><LockIcon />Team Only</> : <><PeopleIcon />Client + Team</>}
                         </button>
                       </td>
+                    )}
+                    {team && !readOnly && (
+                      <td><button type="button" className="textbtn" onClick={() => archive(f, !f.archived_at)}>{f.archived_at ? "Restore" : "Archive"}</button></td>
                     )}
                   </tr>
                 );
