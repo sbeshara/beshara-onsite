@@ -29,7 +29,7 @@ export default function EstimateEditor(props: {
   estimate: { id: string; seq: number; kind: string; name: string; status: string; intro: string; terms: string; issued_on: string; signed_at: string | null; signed_by_name: string | null; sent_at: string | null; signature: string | null; declined_at: string | null; decline_reason: string | null };
   clientShow: ClientShow | null; // null: the database doesn't have the setting yet
   docPrice: DocPrice | null; // null: the database doesn't have the setting yet
-  views: { at: string; who: string }[]; // each time the client opened it, newest first
+  views: { at: string; who: string }[] | null; // each time the client opened it, newest first; null: not for this person
   groups: EstGroup[]; items: EstItem[]; steps: EstStep[];
   catalog: { groups: CatGroup[]; items: CatItem[] }; types: Opt[]; units: Opt[]; measures: MeasureOpt[];
 }) {
@@ -278,22 +278,22 @@ export default function EstimateEditor(props: {
         )}
 
         <aside className="est-side">
-          {est.status !== "draft" && est.sent_at && (
+          {props.views && est.status !== "draft" && est.sent_at && (()=> { const views = props.views; return (
             <section className="ocard">
               <h2>Client activity</h2>
               <div className="sumrow"><span>Sent</span><span className="num">{when(est.sent_at)}</span></div>
-              <div className="sumrow"><span>First opened</span><span className="num">{props.views.length ? when(props.views[props.views.length - 1].at) : "Not opened yet"}</span></div>
-              {props.views.length > 0 && <div className="sumrow"><span>Times viewed</span><b className="num">{props.views.length}</b></div>}
+              <div className="sumrow"><span>First opened</span><span className="num">{views.length ? when(views[views.length - 1].at) : "Not opened yet"}</span></div>
+              {views.length > 0 && <div className="sumrow"><span>Times viewed</span><b className="num">{views.length}</b></div>}
               {est.signed_at && <div className="sumrow"><span>Signed</span><span className="num">{when(est.signed_at)}</span></div>}
               {est.declined_at && <div className="sumrow"><span>Declined</span><span className="num">{when(est.declined_at)}</span></div>}
-              {props.views.length > 0 && (
+              {views.length > 0 && (
                 <details className="views">
                   <summary>Every view</summary>
-                  <ul>{props.views.map((v) => <li key={v.at}><span>{v.who}</span><span>{when(v.at)}</span></li>)}</ul>
+                  <ul>{views.map((v) => <li key={v.at}><span>{v.who}</span><span>{when(v.at)}</span></li>)}</ul>
                 </details>
               )}
             </section>
-          )}
+          ); })()}
           <section className="ocard">
             <h2>Summary</h2>
             <div className="sumrow"><span>Cost</span><b className="num">{usd(sum.cost)}</b></div>

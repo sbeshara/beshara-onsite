@@ -30,7 +30,7 @@ export async function recentActivity(
     quiet<Msg[]>(scope(supabase.from("messages").select("id, body, created_at, project_id, chat_id, profiles!inner(full_name, email, role)").eq("profiles.role", "client").gte("created_at", since)).order("created_at", { ascending: false }).limit(40)),
     quiet<File[]>(scope(supabase.from("files").select("id, name, created_at, project_id, profiles!inner(full_name, email, role)").eq("profiles.role", "client").gte("created_at", since)).order("created_at", { ascending: false }).limit(20)),
     quiet<Log[]>(scope(supabase.from("daily_logs").select("id, created_at, project_id, notes, profiles(full_name, email), daily_log_photos(count)").gte("created_at", since)).order("created_at", { ascending: false }).limit(40)),
-    opts.seesNumbers
+    opts.admin
       ? quiet<View[]>(scope(supabase.from("estimate_views").select("viewed_at, project_id, estimate_id, estimates(kind, name), profiles(full_name, email)").gte("viewed_at", since)).order("viewed_at", { ascending: false }).limit(40))
       : Promise.resolve([] as View[]),
     opts.seesNumbers
