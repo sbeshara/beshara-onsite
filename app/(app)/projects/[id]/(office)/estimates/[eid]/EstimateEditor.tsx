@@ -14,6 +14,7 @@ export type CatGroup = { id: string; name: string; parent_id: string | null; des
 export type CatItem = { id: string; cost_group_id: string | null; name: string; description: string; cost_type_id: number | null; unit_id: number | null; quantity: number | null; unit_cost: number | null; unit_price: number | null };
 export type MeasureOpt = { id: string; name: string; kind: MeasureKind; sheet: string; value: number | null };
 
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 export const money = (v: number | string | null) => (Number(v) || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 // A textarea that grows to show all of its text.
 export const grow = (el: HTMLTextAreaElement | null) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
@@ -28,6 +29,7 @@ export default function EstimateEditor(props: {
   estimate: { id: string; seq: number; kind: string; name: string; status: string; intro: string; terms: string; issued_on: string; signed_at: string | null; signed_by_name: string | null; sent_at: string | null; signature: string | null; declined_at: string | null; decline_reason: string | null };
   clientShow: ClientShow | null; // null: the database doesn't have the setting yet
   docPrice: DocPrice | null; // null: the database doesn't have the setting yet
+  views: { at: string; who: string }[]; // each time the client opened it, newest first
   groups: EstGroup[]; items: EstItem[]; steps: EstStep[];
   catalog: { groups: CatGroup[]; items: CatItem[] }; types: Opt[]; units: Opt[]; measures: MeasureOpt[];
 }) {
@@ -276,6 +278,22 @@ export default function EstimateEditor(props: {
         )}
 
         <aside className="est-side">
+          {est.status !== "draft" && est.sent_at && (
+            <section className="ocard">
+              <h2>Client activity</h2>
+              <div className="sumrow"><span>Sent</span><span className="num">{when(est.sent_at)}</span></div>
+              <div className="sumrow"><span>First opened</span><span className="num">{props.views.length ? when(props.views[props.views.length - 1].at) : "Not opened yet"}</span></div>
+              {props.views.length > 0 && <div className="sumrow"><span>Times viewed</span><b className="num">{props.views.length}</b></div>}
+              {est.signed_at && <div className="sumrow"><span>Signed</span><span className="num">{when(est.signed_at)}</span></div>}
+              {est.declined_at && <div className="sumrow"><span>Declined</span><span className="num">{when(est.declined_at)}</span></div>}
+              {props.views.length > 0 && (
+                <details className="views">
+                  <summary>Every view</summary>
+                  <ul>{props.views.map((v) => <li key={v.at}><span>{v.who}</span><span>{when(v.at)}</span></li>)}</ul>
+                </details>
+              )}
+            </section>
+          )}
           <section className="ocard">
             <h2>Summary</h2>
             <div className="sumrow"><span>Cost</span><b className="num">{usd(sum.cost)}</b></div>

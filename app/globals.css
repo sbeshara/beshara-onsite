@@ -1130,3 +1130,47 @@ textarea.sheet-in{height:27px}
 .dash-inv small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .dash-inv b{font-size:18px;font-variant-numeric:tabular-nums}
 .dash-inv .due b{color:var(--internal)}
+/* Daily logs */
+.dlog{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px 16px;margin-bottom:10px}
+.dlog header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.dlog h3{font-size:15.5px;font-weight:700}
+.dlog small{color:var(--muted);font-size:12.5px}
+.dlog-crew,.dlog-notes{margin:8px 0 0;font-size:14px;white-space:pre-wrap}
+.dlog-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dlog-ph{position:relative;width:104px;height:104px;border-radius:10px;overflow:hidden;border:1px solid var(--line);padding:0;background:var(--sunk);cursor:pointer}
+.dlog-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.dlog-ph.edit button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.dlog-cam{width:104px;height:104px;border-radius:10px;border:1.5px dashed var(--line);background:var(--sunk);font:inherit;font-weight:600;font-size:13px;cursor:pointer;display:grid;place-content:center;gap:4px}
+.dlog-cam span{font-size:24px}
+.dlog-big{max-width:100%;max-height:90vh;border-radius:10px}
+/* In-app camera */
+.cam{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+.cam-view{flex:1;min-height:0;width:100%;object-fit:cover;background:#000;transition:opacity .1s}
+.cam-view.flash{opacity:.3}
+.cam-strip{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;min-height:76px;background:#000}
+.cam-thumb{flex:0 0 auto;width:60px;height:60px;border-radius:8px;overflow:hidden;border:2px solid #fff;padding:0;background:none}
+.cam-thumb img{width:100%;height:100%;object-fit:cover}
+.cam-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 20px calc(18px + env(safe-area-inset-bottom));background:#000}
+.cam-text{background:none;border:0;color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.cam-text:last-child{justify-self:end}
+.cam-text:disabled{opacity:.4}
+.cam-shutter{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 3px #000;cursor:pointer}
+.cam-shutter:active{transform:scale(.94)}
+.cam-fail{margin:auto;max-width:360px;display:grid;gap:12px;padding:24px;color:#fff;text-align:center}
+.views summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand);margin-top:6px}
+.views ul{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto}
+.views li{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+/* Recent activity */
+.act{list-style:none;margin:0;padding:0}
+.act li a{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.act li:last-child a{border-bottom:0}
+.act li a:hover{background:var(--sunk)}
+.act .t{display:block;font-size:13px;color:var(--muted)}
+.act .t b{color:var(--ink)}
+.act .s{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act-ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:var(--sunk);font-weight:700}
+.act-ic.payment,.act-ic.signed{background:var(--brand-soft);color:var(--brand)}
+.act-ic.view{background:var(--client-soft)}
+.act-ic.declined{background:#FDECEA;color:#B3261E}
+.act-ic.log{background:var(--internal-soft)}
+.act-when{font-size:12px;color:var(--muted);white-space:nowrap}

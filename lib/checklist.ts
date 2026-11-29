@@ -133,13 +133,17 @@ export async function loadChecklistStatus(
   onlyUser?: string,
 ): Promise<{ people: PersonChecklist[]; jobtreadOk: boolean; unassigned: { projectId: string; name: string; town: string }[] }> {
   let jobtreadOk = true;
-  const [byProject, { data: all }, logs, chosen, tally] = await Promise.all([
+  const [byProject, { data: all }, logs, chosen, tally, { data: ours }] = await Promise.all([
     constructionMembers(admin),
     onlyUser ? Promise.resolve({ data: [] as ProjectRow[] }) : admin.from("projects").select("id, name, town, phase, jobtread_job_id"),
     logsOn(day).catch(() => ((jobtreadOk = false), [])),
     chosenOwners(admin),
     logAuthorsSince(daysBefore(day, 30)).catch(() => ((jobtreadOk = false), null)),
+    // Daily logs written in OnSite (fails quietly before the database update).
+    admin.from("daily_logs").select("project_id, created_at, profiles(full_name, email)").eq("log_date", day).order("created_at"),
   ]);
+  type Ours = { project_id: string; created_at: string; profiles: { full_name: string; email: string } | null };
+  const onsiteLog = (pid: string) => ((ours ?? []) as unknown as Ours[]).find((l) => l.project_id === pid);
   const nobody = ((all ?? []) as ProjectRow[]).filter((p) => !byProject.has(p.id));
   const check = await constructionCheck([...[...byProject.values()].map((e) => e.project), ...nobody]);
   if (!check.ok) jobtreadOk = false;
@@ -151,13 +155,15 @@ export async function loadChecklistStatus(
     if (!owner || (onlyUser && owner.userId !== onlyUser)) continue;
     const m = members.find((x) => x.id === owner.userId)!;
     const person = people.get(m.id) ?? { userId: m.id, name: m.full_name || m.email, email: m.email, items: [] };
-    const log = logs.filter((l) => jobs.includes(l.jobId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    const jt = logs.filter((l) => jobs.includes(l.jobId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    const mineLog = onsiteLog(p.id);
+    const log = mineLog ? { author: mineLog.profiles?.full_name || mineLog.profiles?.email || "", createdAt: mineLog.created_at } : jt;
     person.items.push({
       projectId: p.id,
       name: p.name,
       town: p.town,
       phase: p.phase,
-      linked: !!p.jobtread_job_id,
+      linked: true, // any job can be logged in OnSite
       done: log ? { by: "log", author: log.author, at: log.createdAt } : null,
     });
     people.set(m.id, person);
@@ -190,7 +196,7 @@ const jobList = (items: CheckItem[]) =>
 const button = (label: string) =>
   `<p style="margin:18px 0 0"><a href="${HQ_URL}" style="display:inline-block;background:#455C51;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 18px;border-radius:999px">${esc(label)}</a></p>`;
 
-const FOOTER = "A job checks off on its own once JobTread has its daily log for today, and Beshara HQ shows it right away. You only get this email at 5 PM, and only while a job's log is missing.";
+const FOOTER = "A job checks off on its own once its daily log for today is posted in OnSite, and your dashboard shows it right away. You only get this email at 5 PM, and only while a job's log is missing.";
 
 // 5 PM: whatever is still missing a check.
 function afternoonEmail(p: PersonChecklist, day: string) {
@@ -201,7 +207,7 @@ function afternoonEmail(p: PersonChecklist, day: string) {
     html: brandEmail({
       tag: "Daily Check-In",
       heading: `${first}, ${open.length === 1 ? "one daily log is" : `${open.length} daily logs are`} still missing`,
-      body: `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">It's 5 PM and these are still missing today's daily log in JobTread:</p>
+      body: `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">It's 5 PM and these are still missing today's daily log:</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${jobList(open)}</table>
         <p style="margin:14px 0 0;font-size:14px;line-height:1.5;color:#5D6A64">Even if nothing happened on a site, write a short log saying so.</p>${button("Open My Check-In")}`,
       footer: FOOTER,
@@ -222,7 +228,7 @@ function teamEmail(name: string, open: PersonChecklist[], day: string) {
     html: brandEmail({
       tag: "Daily Check-In",
       heading: `Hi ${name.split(" ")[0] || "there"}, ${count === 1 ? "one job is" : `${count} jobs are`} missing today's daily log`,
-      body: `<p style="margin:0;font-size:15px;line-height:1.5">As of 5 PM on ${esc(dayLabel(day))}, these are missing today's daily log in JobTread:</p>${sections}${
+      body: `<p style="margin:0;font-size:15px;line-height:1.5">As of 5 PM on ${esc(dayLabel(day))}, these are missing today's daily log:</p>${sections}${
         open.some((p) => p.items.some((i) => !i.done && !i.linked))
           ? `<p style="margin:14px 0 0;font-size:14px;line-height:1.5;color:#5D6A64">Jobs marked "Not linked to JobTread" can be linked on the Jobs page in Beshara Reports, so their daily logs check them off.</p>`
           : ""

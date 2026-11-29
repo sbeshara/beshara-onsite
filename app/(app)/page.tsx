@@ -25,6 +25,8 @@ import { TEAM_APPS } from "@/lib/apps";
 import Checklist from "@/app/hq/Checklist";
 import TeamBoard from "@/app/hq/TeamBoard";
 import "@/app/hq/hq.css";
+import { getAccess } from "@/lib/access";
+import { recentActivity, type Activity } from "@/lib/activity";
 
 const TEAM_COPY = "Your jobs, today's daily logs, client conversations and progress reports, all in one place.";
 // The team's jobs on the dashboard, in sections by status.
@@ -92,6 +94,15 @@ export default async function Dashboard() {
 }
 
 const NO_PROJECT = "00000000-0000-0000-0000-000000000000";
+const ACT_ICON: Record<Activity["kind"], string> = { message: "💬", file: "📎", log: "📝", view: "👁", signed: "✍️", declined: "✕", payment: "$" };
+function ago(iso: string) {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}h ago`;
+  const d = Math.round(m / 1440);
+  return d === 1 ? "yesterday" : d < 7 ? `${d} days ago` : new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 // `only` limits it to these projects (when viewing as a PM).
 async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[] | null }) {
@@ -151,6 +162,8 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const late = today.hour >= DUE_HOUR;
   const reportsUrl = TEAM_APPS.find((a) => a.key === "reports")?.url;
   const tools = TEAM_APPS.filter((a) => TOOL_KEYS.includes(a.key) && (!a.roles || a.roles.includes(me.role)));
+  const access = only ? null : await getAccess();
+  const activity = await recentActivity(supabase, { seesNumbers: !!access?.seesNumbers, admin: admin && !only, only: ids });
   const sectionOf = (p: ProjectRow) => ((JOB_SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction");
 
   return (
@@ -198,6 +211,29 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
                 })
               ) : (
                 <div className="empty">You&apos;re all caught up.</div>
+              )}
+            </div>
+          </section>
+          <section>
+            <div className="sec-h"><h2>Recent Activity</h2><span>Last 2 Weeks</span></div>
+            <div className="box">
+              {activity.length ? (
+                <ul className="act">
+                  {activity.map((a, i) => (
+                    <li key={i}>
+                      <Link href={a.href}>
+                        <span className={`act-ic ${a.kind}`} aria-hidden="true">{ACT_ICON[a.kind]}</span>
+                        <span style={{ minWidth: 0 }}>
+                          <span className="t"><b>{a.who}</b> · {projectNames[a.projectId] ?? "A job"}</span>
+                          <span className="s">{a.text}</span>
+                        </span>
+                        <span className="act-when">{ago(a.at)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="empty">Customer messages, payments, signed proposals and daily logs show up here.</div>
               )}
             </div>
           </section>

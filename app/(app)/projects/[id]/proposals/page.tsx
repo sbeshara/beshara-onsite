@@ -21,6 +21,7 @@ export default async function ProposalsPage({ params, searchParams }: { params: 
   const docs = (data ?? []) as Doc[];
   const doc = docs.find((d) => d.id === want) ?? docs.find((d) => d.status === "pending") ?? docs[0];
   const canSign = me.role === "client" && !v.readOnly;
+  if (doc && me.role === "client" && !v.readOnly) await (await createClient()).rpc("record_estimate_view", { p_estimate: doc.id });
   return (
     <div className="page">
       {docs.length > 1 && (

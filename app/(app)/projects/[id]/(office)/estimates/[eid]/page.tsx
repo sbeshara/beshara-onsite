@@ -24,6 +24,9 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
   if (!est) notFound();
   // Read on its own so a database without the column still opens the editor.
   const docPriceRow = (await loadDocPrices(supabase, [eid])).get(eid) ?? null;
+  // Each time the client opened it (fails quietly before the database update).
+  const { data: viewRows } = await supabase.from("estimate_views").select("viewed_at, profiles(full_name, email)").eq("estimate_id", eid).order("viewed_at", { ascending: false }).limit(100);
+  const views = ((viewRows ?? []) as unknown as { viewed_at: string; profiles: { full_name: string; email: string } | null }[]).map((r) => ({ at: r.viewed_at, who: r.profiles?.full_name || r.profiles?.email || "Client" }));
   const { data: showRow, error: showErr } = await supabase.from("estimates").select("client_show").eq("id", eid).maybeSingle();
   return (
     <EstimateEditor
@@ -33,6 +36,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
       estimate={est}
       clientShow={showErr ? null : clientShow(showRow?.client_show)}
       docPrice={docPriceRow}
+      views={views}
       groups={(groups ?? []) as EstGroup[]}
       items={(items ?? []) as EstItem[]}
       steps={(steps ?? []) as EstStep[]}
