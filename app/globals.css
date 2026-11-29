@@ -1218,3 +1218,6 @@ textarea.sheet-in{height:27px}
 .appbar.ask button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)}
 .appbar.ask button.on.yes{background:var(--brand);border-color:var(--brand);color:#fff}
 .appbar.ask button.on.no{background:#B3261E;border-color:#B3261E;color:#fff}
+.phwrap.inline{display:flex;margin:8px 0}
+.phwrap.inline .phbtn img{max-width:min(420px,100%);max-height:360px}
+.appbar.ask button:disabled{opacity:.6;cursor:default}

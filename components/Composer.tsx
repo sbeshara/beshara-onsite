@@ -205,6 +205,12 @@ export default function Composer({ placeholder, hint, error, internal, onPost, o
       const url = URL.createObjectURL(file);
       inline.current.set(id, { file, url });
       ed.chain().focus().setImage({ src: url, alt: file.name, pending: id } as Parameters<typeof ed.commands.setImage>[0]).run();
+      // The new picture is left selected, so typing (or the next picture) would
+      // replace it. Put the cursor on a fresh line below it instead.
+      const after = ed.state.selection.to;
+      const next = ed.state.doc.resolve(after).nodeAfter;
+      if (next && next.type.name === "paragraph" && next.content.size === 0) ed.commands.setTextSelection(after + 1);
+      else ed.chain().insertContentAt(after, { type: "paragraph" }).setTextSelection(after + 1).run();
     }
   };
   const editor = useEditor({
@@ -309,8 +315,8 @@ export default function Composer({ placeholder, hint, error, internal, onPost, o
         )}
       </div>
       <div className="compose-actions">
-        <label className="btn ghost attachbtn" title="Attach photos or files">
-          <ClipIcon /> Attach
+        <label className="btn ghost attachbtn" title="Add photos (they go where your cursor is) or files" onMouseDown={(e) => e.preventDefault()}>
+          <ClipIcon /> Photo / File
           <input
             type="file"
             multiple
@@ -318,7 +324,12 @@ export default function Composer({ placeholder, hint, error, internal, onPost, o
             onChange={(e) => {
               const picked = [...(e.target.files ?? [])];
               e.target.value = "";
-              setFiles((f) => [...f, ...picked]);
+              // Photos go into the text where the cursor is, so you can write,
+              // show a photo, write some more and show the next one.
+              const pics = picked.filter(isImageFile);
+              const others = picked.filter((f) => !isImageFile(f));
+              if (pics.length) addPictures(pics);
+              if (others.length) setFiles((f) => [...f, ...others]);
             }}
           />
         </label>

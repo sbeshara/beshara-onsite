@@ -240,7 +240,27 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
                     <time>{m.source_id ? `${shortDate(m.created_at)}, ${timeLabel(m.created_at)}` : timeLabel(m.created_at)}</time>
                     {m.source_id && <span className="tag-bc" title="Brought over from Basecamp">Basecamp</span>}
                   </div>
-                  {m.body && <MessageBody text={m.body} urls={urls} />}
+                  {m.body && (selections && !chat.is_internal && m.body.includes("data-path=") && who && isTeamRole(who.role) ? (
+                    // Selections & Finishes: each photo in the text gets its own Yes / No, right where it sits.
+                    splitAtPhotos(m.body).map((part, i) => {
+                      if (part.kind === "html") return part.html.trim() ? <MessageBody key={i} text={part.html} urls={urls} /> : null;
+                      const f = (m.files ?? []).find((x) => x.storage_path === part.path);
+                      const url = urls[part.path];
+                      return (
+                        <div key={i} className="phwrap inline">
+                          {url && (
+                            <a className="phbtn" href={url} target="_blank" rel="noreferrer">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={url} alt={f?.name ?? "Photo"} loading="lazy" />
+                            </a>
+                          )}
+                          {f && <Approval file={f} isClient={me.role === "client"} canAnswer={me.role === "client" && !readOnly} who={f.approval_by ? people[f.approval_by]?.full_name : undefined} onAnswer={(choice) => answer(f.id, choice)} />}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <MessageBody text={m.body} urls={urls} />
+                  ))}
                   {(m.files ?? []).filter((f) => !m.body.includes(`data-path="${f.storage_path}"`)).map((f) => {
                     const url = urls[f.storage_path];
                     const uploader = f.uploaded_by ? people[f.uploaded_by] : undefined;
@@ -252,7 +272,7 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
                           <img src={url} alt={f.name} loading="lazy" />
                           <span>{f.name}</span>
                         </a>
-                        {needsOk && <Approval file={f} canAnswer={me.role === "client" && !readOnly} who={f.approval_by ? people[f.approval_by]?.full_name : undefined} onAnswer={(choice) => answer(f.id, choice)} />}
+                        {needsOk && <Approval file={f} isClient={me.role === "client"} canAnswer={me.role === "client" && !readOnly} who={f.approval_by ? people[f.approval_by]?.full_name : undefined} onAnswer={(choice) => answer(f.id, choice)} />}
                       </div>
                     ) : (
                       <a key={f.id} className="attach" href={url} target="_blank" rel="noreferrer">
@@ -298,9 +318,10 @@ export default function Thread({ chat, initialMessages, initialUrls, people, me,
 }
 
 // Yes / No on a Selections & Finishes photo. The client answers; the team sees the answer.
-function Approval({ file, canAnswer, who, onAnswer }: { file: FileRow; canAnswer: boolean; who?: string; onAnswer: (choice: "approved" | "declined" | null) => void }) {
+function Approval({ file, isClient, canAnswer, who, onAnswer }: { file: FileRow; isClient: boolean; canAnswer: boolean; who?: string; onAnswer: (choice: "approved" | "declined" | null) => void }) {
   const when = file.approval_at ? shortDate(file.approval_at) : "";
-  if (!canAnswer) {
+  // The team sees the answer; the client (or the team previewing as them) sees the buttons.
+  if (!isClient) {
     return (
       <div className={`appbar ${file.approval ?? "wait"}`}>
         {file.approval === "approved" ? `✓ Approved${who ? ` by ${who}` : ""}${when ? ` · ${when}` : ""}` : file.approval === "declined" ? `✕ Not approved${who ? ` by ${who}` : ""}${when ? ` · ${when}` : ""}` : "Waiting for the client's approval"}
@@ -310,8 +331,23 @@ function Approval({ file, canAnswer, who, onAnswer }: { file: FileRow; canAnswer
   return (
     <div className="appbar ask" role="group" aria-label={`Approve ${file.name}?`}>
       <span>Approve this?</span>
-      <button className={file.approval === "approved" ? "on yes" : "yes"} aria-pressed={file.approval === "approved"} onClick={() => onAnswer(file.approval === "approved" ? null : "approved")}>✓ Yes</button>
-      <button className={file.approval === "declined" ? "on no" : "no"} aria-pressed={file.approval === "declined"} onClick={() => onAnswer(file.approval === "declined" ? null : "declined")}>✕ No</button>
+      <button disabled={!canAnswer} className={file.approval === "approved" ? "on yes" : "yes"} aria-pressed={file.approval === "approved"} onClick={() => onAnswer(file.approval === "approved" ? null : "approved")}>✓ Yes</button>
+      <button disabled={!canAnswer} className={file.approval === "declined" ? "on no" : "no"} aria-pressed={file.approval === "declined"} onClick={() => onAnswer(file.approval === "declined" ? null : "declined")}>✕ No</button>
     </div>
   );
+}
+
+// A message's HTML split around its photos (block-level <img data-path>), so
+// each photo can be shown with its own Yes / No in place.
+function splitAtPhotos(html: string): ({ kind: "html"; html: string } | { kind: "photo"; path: string })[] {
+  const out: ({ kind: "html"; html: string } | { kind: "photo"; path: string })[] = [];
+  const re = /<img[^>]*data-path="([^"]+)"[^>]*>/g;
+  let last = 0;
+  for (const m of html.matchAll(re)) {
+    out.push({ kind: "html", html: html.slice(last, m.index) });
+    out.push({ kind: "photo", path: m[1] });
+    last = (m.index ?? 0) + m[0].length;
+  }
+  out.push({ kind: "html", html: html.slice(last) });
+  return out;
 }
