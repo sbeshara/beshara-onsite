@@ -6,6 +6,7 @@ import PhaseControl from "@/components/PhaseControl";
 import ProjectTabs from "@/components/ProjectTabs";
 import { getMe } from "@/lib/auth";
 import { getAccess } from "@/lib/access";
+import { can } from "@/lib/permissions";
 import { getPreview } from "@/lib/preview";
 import { canViewProject, projectViewer } from "@/lib/viewas";
 import { createClient } from "@/lib/supabase/server";
@@ -65,7 +66,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
           <InviteClientButton projectId={id} projectName={project.name} reminder hasClient={memberProfiles.some((p) => p.role === "client")} />
         )}
       </div>
-      <ProjectTabs projectId={id} fileCount={fileCount ?? 0} team={isTeamRole(me.role) && !v.clientOnly} office={access.seesNumbers && !v.readOnly} admin={isAdminRole(me.role)} proposals={proposalCount} />
+      <ProjectTabs projectId={id} fileCount={fileCount ?? 0} team={isTeamRole(me.role) && !v.clientOnly} office={access.seesNumbers && !v.readOnly} admin={access.invoicing} clientInvoices={await can({ role: "client" }, "client_invoices")} proposals={proposalCount} />
       {children}
     </div>
   );

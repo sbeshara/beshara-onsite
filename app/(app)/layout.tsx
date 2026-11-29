@@ -9,7 +9,7 @@ import { LEAD_FILTER } from "@/lib/jobs";
 import { ROLE_LABEL } from "@/lib/constants";
 import { getPreview } from "@/lib/preview";
 import { getViewAs } from "@/lib/viewas";
-import { allowed } from "@/lib/permissions";
+import { allowed, can } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { myUnread } from "@/lib/unread";
 import { isAdminRole } from "@/lib/types";
@@ -90,6 +90,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           isOwner={me.role === "owner" && !previewProject && !viewAs}
           canCreate={canCreate}
           office={!isClient && !previewProject && !viewAs && (await getAccess()).seesNumbers}
+          invoicing={!isClient && !previewProject && !viewAs && (await getAccess()).invoicing}
+          clientInvoices={!isClient || (await can({ role: "client" }, "client_invoices"))}
           unread={unreadProjects}
           proposals={Array.isArray(sent) ? sent.length : 0}
         />

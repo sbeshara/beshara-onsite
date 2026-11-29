@@ -15,9 +15,9 @@ const NOTE: Record<string, string> = { connected: "QuickBooks Online is connecte
 
 export default async function InvoicingPage({ searchParams }: { searchParams: Promise<{ qbo?: string }> }) {
   const { qbo } = await searchParams;
-  const { me } = await getAccess();
-  const canSend = me.role === "owner" || me.role === "admin";
-  if (!canSend) redirect("/"); // invoicing is for the Owner and Admin
+  const { me, invoicing } = await getAccess();
+  const canSend = invoicing; // Roles & Permissions → Invoicing
+  if (!canSend) redirect("/");
   const supabase = await createClient();
   const [{ steps, invoices }, { data: jobs }, conn] = await Promise.all([
     billing(supabase),

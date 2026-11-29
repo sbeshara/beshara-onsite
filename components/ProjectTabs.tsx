@@ -9,7 +9,7 @@ import { BookIcon, ChatIcon, DocIcon, HardHatIcon, PeopleIcon } from "./Icons";
 // Admin, Senior PM, Preconstruction Manager) gets Budget, Documents, Invoicing and
 // Details; PMs get Scope (proposals without numbers). Clients get Proposals
 // once one has been sent.
-export default function ProjectTabs({ projectId, fileCount, team = false, office = false, admin = false, proposals = 0 }: { projectId: string; fileCount: number; team?: boolean; office?: boolean; admin?: boolean; proposals?: number }) {
+export default function ProjectTabs({ projectId, fileCount, team = false, office = false, admin = false, clientInvoices = true, proposals = 0 }: { projectId: string; fileCount: number; team?: boolean; office?: boolean; admin?: boolean; clientInvoices?: boolean; proposals?: number }) {
   const path = usePathname();
   const base = `/projects/${projectId}`;
   const seg = path.slice(base.length).split("/")[1] ?? "";
@@ -32,7 +32,7 @@ export default function ProjectTabs({ projectId, fileCount, team = false, office
       {team && tab(`${base}/logs`, "logs", "Daily Logs", <DocIcon />)}
       {team && tab(`${base}/plans`, "plans", "Plans & Takeoff", <HardHatIcon />)}
       {office && admin && tab(`${base}/invoicing`, "invoicing", "Invoicing", <DocIcon />)}
-      {!team && tab(`${base}/invoices`, "invoices", "Invoices", <DocIcon />)}
+      {!team && clientInvoices && tab(`${base}/invoices`, "invoices", "Invoices", <DocIcon />)}
       {office && tab(`${base}/details`, "details", "Details", <PeopleIcon />)}
     </div>
   );

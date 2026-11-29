@@ -2,8 +2,7 @@ import { notFound } from "next/navigation";
 import { clientShow, loadDocPrices, type EstGroup, type EstItem, type EstStep } from "@/lib/estimates";
 import { measurementValue } from "@/lib/takeoff";
 import { createClient } from "@/lib/supabase/server";
-import { getMe } from "@/lib/auth";
-import { isAdminRole } from "@/lib/types";
+import { getAccess } from "@/lib/access";
 import { jobMeasures } from "../load";
 import EstimateEditor from "./EstimateEditor";
 
@@ -27,7 +26,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
   // Read on its own so a database without the column still opens the editor.
   const docPriceRow = (await loadDocPrices(supabase, [eid])).get(eid) ?? null;
   // Each time the client opened it: for the Owner and Admin only.
-  const ownerOrAdmin = isAdminRole((await getMe()).role);
+  const ownerOrAdmin = (await getAccess()).clientActivity; // Roles & Permissions
   const { data: viewRows } = !ownerOrAdmin ? { data: [] } : await supabase.from("estimate_views").select("viewed_at, profiles(full_name, email)").eq("estimate_id", eid).order("viewed_at", { ascending: false }).limit(100);
   const views = ((viewRows ?? []) as unknown as { viewed_at: string; profiles: { full_name: string; email: string } | null }[]).map((r) => ({ at: r.viewed_at, who: r.profiles?.full_name || r.profiles?.email || "Client" }));
   const { data: showRow, error: showErr } = await supabase.from("estimates").select("client_show").eq("id", eid).maybeSingle();

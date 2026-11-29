@@ -11,7 +11,7 @@ const clip = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n).trimEnd()}
 
 export async function recentActivity(
   supabase: SupabaseClient,
-  opts: { seesNumbers: boolean; admin: boolean; only: string[] | null; days?: number; limit?: number },
+  opts: { seesNumbers: boolean; views: boolean; payments: boolean; only: string[] | null; days?: number; limit?: number },
 ): Promise<Activity[]> {
   const since = new Date(Date.now() - (opts.days ?? 14) * 864e5).toISOString();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -30,13 +30,13 @@ export async function recentActivity(
     quiet<Msg[]>(scope(supabase.from("messages").select("id, body, created_at, project_id, chat_id, profiles!inner(full_name, email, role)").eq("profiles.role", "client").gte("created_at", since)).order("created_at", { ascending: false }).limit(40)),
     quiet<File[]>(scope(supabase.from("files").select("id, name, created_at, project_id, profiles!inner(full_name, email, role)").eq("profiles.role", "client").gte("created_at", since)).order("created_at", { ascending: false }).limit(20)),
     quiet<Log[]>(scope(supabase.from("daily_logs").select("id, created_at, project_id, notes, profiles(full_name, email), daily_log_photos(count)").gte("created_at", since)).order("created_at", { ascending: false }).limit(40)),
-    opts.admin
+    opts.views
       ? quiet<View[]>(scope(supabase.from("estimate_views").select("viewed_at, project_id, estimate_id, estimates(kind, name), profiles(full_name, email)").gte("viewed_at", since)).order("viewed_at", { ascending: false }).limit(40))
       : Promise.resolve([] as View[]),
     opts.seesNumbers
       ? quiet<Est[]>(scope(supabase.from("estimates").select("id, project_id, kind, name, status, signed_at, signed_by_name, declined_at, imported_note").or(`signed_at.gte.${since},declined_at.gte.${since}`)).limit(40))
       : Promise.resolve([] as Est[]),
-    opts.admin
+    opts.payments
       ? quiet<Pay[]>(supabase.from("invoice_payments").select("amount, paid_on, created_at, invoices!inner(project_id, description)").gte("paid_on", since.slice(0, 10)).order("paid_on", { ascending: false }).limit(40))
       : Promise.resolve([] as Pay[]),
   ]);

@@ -48,12 +48,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <Link className="tab" href="/team?view=jobs" aria-current={byJob ? "page" : undefined}>
         By Job
       </Link>
-      <Link className="tab" href="/team?view=permissions" aria-current={perms ? "page" : undefined}>
-        Permissions
+      <Link className="tab" href="/roles">
+        Roles &amp; Permissions
       </Link>
     </nav>
   );
 
+  if (perms) redirect("/roles"); // moved to Roles & Permissions
   if (perms) {
     const now = await getPermissions();
     const ROLE_NAME = { construction: "Construction Management", client: "Clients" } as const;

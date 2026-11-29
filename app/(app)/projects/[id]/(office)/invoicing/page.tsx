@@ -11,9 +11,9 @@ const day = (d: string) => new Date(d.length === 10 ? d + "T12:00:00" : d).toLoc
 
 export default async function JobInvoicing({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { me } = await getAccess();
-  const canSend = me.role === "owner" || me.role === "admin";
-  if (!canSend) redirect("/"); // invoicing is for the Owner and Admin
+  const { me, invoicing } = await getAccess();
+  const canSend = invoicing; // Roles & Permissions → Invoicing
+  if (!canSend) redirect("/");
   const supabase = await createClient();
   const [{ steps, invoices }, { data: job }] = await Promise.all([
     billing(supabase, id),

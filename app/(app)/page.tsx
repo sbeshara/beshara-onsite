@@ -18,7 +18,7 @@ import { isAdminRole, isTeamRole, type FileRow, type Profile } from "@/lib/types
 import { ChatIcon, DocIcon, GridIcon } from "@/components/Icons";
 import ReadyToSend from "@/components/ReadyToSend";
 import { readyToSend, reportWeek } from "@/lib/reports";
-import { allowed } from "@/lib/permissions";
+import { allowed, can } from "@/lib/permissions";
 import { DUE_HOUR, isWeekday, loadChecklistStatus, njNow } from "@/lib/checklist";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TEAM_APPS } from "@/lib/apps";
@@ -163,7 +163,7 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const reportsUrl = TEAM_APPS.find((a) => a.key === "reports")?.url;
   const tools = TEAM_APPS.filter((a) => TOOL_KEYS.includes(a.key) && (!a.roles || a.roles.includes(me.role)));
   const access = only ? null : await getAccess();
-  const activity = await recentActivity(supabase, { seesNumbers: !!access?.seesNumbers, admin: admin && !only, only: ids });
+  const activity = await recentActivity(supabase, { seesNumbers: !!access?.seesNumbers, views: !!access?.clientActivity, payments: !!access?.invoicing, only: ids });
   const sectionOf = (p: ProjectRow) => ((JOB_SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction");
 
   return (
@@ -343,6 +343,7 @@ async function ClientDashboard({ viewerName, projectId, viewerId }: { viewerName
   const urls = await signUrls(supabase, [...photos, ...docs].map((f) => f.storage_path));
   const { data: proposals } = await supabase.rpc("client_proposals", { p_project: project.id });
   const waiting = ((proposals ?? []) as { id: string; kind: string; status: string }[]).filter((p) => p.status === "pending");
+  const seesInvoices = await can({ role: "client" }, "client_invoices");
   const { data: invData } = await supabase.rpc("client_invoices", { p_project: project.id });
   const invoices = (Array.isArray(invData) ? invData : []) as { amount: number; paid_total: number }[];
   const billed = invoices.reduce((n, i) => n + Number(i.amount), 0);
@@ -412,7 +413,7 @@ async function ClientDashboard({ viewerName, projectId, viewerId }: { viewerName
               {!files.length && <div className="empty">Documents your team shares will show up here.</div>}
             </div>
           </section>
-          <section>
+          {seesInvoices && <section>
             <div className="sec-h"><h2>Invoices</h2><Link className="linkbtn" href={`/projects/${project.id}/invoices`}>View all</Link></div>
             <Link className="box dash-inv" href={`/projects/${project.id}/invoices`}>
               {invoices.length ? (
@@ -424,7 +425,7 @@ async function ClientDashboard({ viewerName, projectId, viewerId }: { viewerName
                 <span className="empty" style={{ gridColumn: "1 / -1" }}>No invoices yet.</span>
               )}
             </Link>
-          </section>
+          </section>}
           <section>
             <div className="sec-h"><h2>Your Beshara Team</h2></div>
             <div className="box team">

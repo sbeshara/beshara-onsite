@@ -21,6 +21,8 @@ export default function Rail({
   isOwner = false,
   canCreate = isAdmin,
   office = false,
+  invoicing = false,
+  clientInvoices = true,
   unread,
   proposals = 0,
 }: {
@@ -30,6 +32,8 @@ export default function Rail({
   isOwner?: boolean;
   canCreate?: boolean;
   office?: boolean; // Owner, Admin, Senior PM, Preconstruction Manager
+  invoicing?: boolean; // Roles & Permissions → Invoicing
+  clientInvoices?: boolean; // Roles & Permissions → clients see their invoices
   unread: string[];
   proposals?: number; // documents sent to the client
 }) {
@@ -62,7 +66,7 @@ export default function Rail({
               {nav(base, <ChatIcon />, <>Messages{newMsgs && <span className="newb" aria-label="New messages">New</span>}</>, path === base || path.startsWith(`${base}/chats`))}
               {nav(`${base}/files`, <DocIcon />, "Files")}
               {proposals > 0 && nav(`${base}/proposals`, <BookIcon />, "Proposals")}
-              {nav(`${base}/invoices`, <DocIcon />, "Invoices")}
+              {clientInvoices && nav(`${base}/invoices`, <DocIcon />, "Invoices")}
             </>
           )}
           {nav("/account", <PeopleIcon />, "Your Account")}
@@ -97,7 +101,7 @@ export default function Rail({
           {nav("/office/customers", <PeopleIcon />, "Customers")}
           {nav("/office/documents", <BookIcon />, "Documents")}
           {nav("/office/catalog", <BookIcon />, "Catalog")}
-          {isAdmin && nav("/office/invoicing", <DocIcon />, "Invoicing")}
+          {invoicing && nav("/office/invoicing", <DocIcon />, "Invoicing")}
         </div>
       )}
 
@@ -137,6 +141,7 @@ export default function Rail({
         </a>
         {isAdmin && nav("/team", <PeopleIcon />, "Team & Access", on("/team", true))}
         {isAdmin && nav("/broadcast", <ChatIcon />, "Message All Clients", on("/broadcast", true))}
+        {isAdmin && nav("/roles", <PeopleIcon />, "Roles & Permissions", on("/roles", true))}
         {isOwner && nav("/office/import", <UploadIcon />, "JobTread Import")}
         {isOwner && nav("/basecamp", <UploadIcon />, "Basecamp Import", on("/basecamp", true))}
       </div>

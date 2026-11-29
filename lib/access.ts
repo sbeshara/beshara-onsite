@@ -3,6 +3,7 @@ import { cache } from "react";
 import { getMe } from "./auth";
 import { createAdminClient } from "./supabase/admin";
 import { PRECON_KEY, SENIOR_KEY } from "./senior";
+import { can } from "./permissions";
 import type { Profile } from "./types";
 
 // What the signed-in person can do in the office tools (estimates, catalog,
@@ -15,6 +16,8 @@ export type Access = {
   // Owner, Admin, Senior PM, Preconstruction Manager: every job and lead, every
   // number, customers and the catalog.
   seesNumbers: boolean;
+  invoicing: boolean; // Roles & Permissions → Invoicing
+  clientActivity: boolean; // Roles & Permissions → When clients open proposals
   label: string;
 };
 
@@ -28,8 +31,13 @@ export const getAccess = cache(async (): Promise<Access> => {
     senior = keys.has(SENIOR_KEY(me.id));
     precon = keys.has(PRECON_KEY(me.id));
   }
-  const seesNumbers = me.role === "owner" || me.role === "admin" || senior || precon;
+  // The Owner and Admin always; Senior PMs and Preconstruction Managers while
+  // their box is ticked (Roles & Permissions).
+  const who = { role: me.role, senior, precon };
+  const seesNumbers = me.role === "owner" || me.role === "admin" || ((senior || precon) && (await can({ role: "construction", senior, precon }, "numbers")));
+  const invoicing = seesNumbers && (await can(who, "invoicing"));
+  const clientActivity = seesNumbers && (await can(who, "client_activity"));
   const label =
     me.role === "owner" ? "Owner" : me.role === "admin" ? "Admin" : precon ? "Preconstruction Manager" : senior ? "Senior PM" : me.role === "construction" ? "PM" : "Client";
-  return { me, senior, precon, seesNumbers, label };
+  return { me, senior, precon, seesNumbers, invoicing, clientActivity, label };
 });

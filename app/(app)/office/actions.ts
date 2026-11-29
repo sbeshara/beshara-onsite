@@ -453,7 +453,7 @@ export async function recallEstimate(estimateId: string, projectId: string): Pro
 
 async function requireBilling() {
   const a = await requireOffice();
-  if (a.me.role !== "owner" && a.me.role !== "admin") throw new Error("Only the Owner or Admin can create and send invoices.");
+  if (!a.invoicing) throw new Error("Invoicing isn't turned on for your role (Roles & Permissions).");
   return a;
 }
 

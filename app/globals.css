@@ -1174,3 +1174,17 @@ textarea.sheet-in{height:27px}
 .act-ic.declined{background:#FDECEA;color:#B3261E}
 .act-ic.log{background:var(--internal-soft)}
 .act-when{font-size:12px;color:var(--muted);white-space:nowrap}
+/* Roles & Permissions */
+.roles-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:16px}
+.role-card{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px}
+.role-card b{display:block;font-size:15px}
+.role-card small{color:var(--brass);font-size:12px;font-weight:600}
+.role-card p{margin:6px 0 0;font-size:13.5px;color:var(--muted);line-height:1.45}
+.rmatrix th.c,.rmatrix td.c{text-align:center;width:110px}
+.rmatrix td small{display:block;color:var(--muted);font-size:12px;font-weight:400;max-width:520px}
+.rm-group td{background:var(--sunk);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:7px 12px}
+.rm-box{display:inline-grid;justify-items:center;gap:2px;cursor:pointer}
+.rm-box input{width:18px;height:18px;accent-color:var(--brand);cursor:pointer}
+.rm-box input:disabled{cursor:default}
+.rm-box span{font-size:10px;opacity:.6}
+.rm-box small{font-size:10.5px!important;color:var(--muted)}
