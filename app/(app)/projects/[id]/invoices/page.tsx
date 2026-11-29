@@ -36,7 +36,7 @@ export default async function ClientInvoices({ params }: { params: Promise<{ id:
               return (
                 <li key={i.id}>
                   <div className="inv-main">
-                    <b>{i.description || "Invoice"}</b>
+                    <b>{i.description.replace(/\s*\(JobTread [^)]*\)\s*$/, "") || "Invoice"}</b>
                     <small>Invoice {docNumber(job?.job_number ?? null, i.seq)} · {day(i.issued_on)}{i.due_on && i.status !== "paid" ? ` · due ${day(i.due_on)}` : ""}</small>
                     {i.payments.length > 0 && <small>{i.payments.map((p) => `Paid ${usd(p.amount)} on ${day(p.paid_on)}`).join(" · ")}</small>}
                   </div>
