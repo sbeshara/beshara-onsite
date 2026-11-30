@@ -18,11 +18,11 @@ export async function buildClientCopy(supabase: SupabaseClient, projectId: strin
   const { docNumber, itemQty, clientShow, docPrice, priceLine, loadDocPrices } = await import("@/lib/estimates");
   const { fmtQty } = await import("@/lib/takeoff");
   const [{ data: est }, { data: groups }, { data: items }, { data: steps }, { data: job }, { data: units }, measures] = await Promise.all([
-    supabase.from("estimates").select("seq, kind, name, intro, terms, issued_on").eq("id", estimateId).eq("project_id", projectId).maybeSingle(),
+    supabase.from("estimates").select("seq, kind, name, intro, terms, issued_on, template_id, document_templates(due_days)").eq("id", estimateId).eq("project_id", projectId).maybeSingle(),
     supabase.from("estimate_groups").select("id, name, description, client_view, display_qty, display_unit").eq("estimate_id", estimateId).order("position"),
     supabase.from("estimate_items").select("group_id, name, description, unit_id, quantity, unit_price, measurement_id, qty_factor, waste_pct").eq("estimate_id", estimateId).order("position"),
     supabase.from("estimate_payment_steps").select("name, percent").eq("estimate_id", estimateId).order("position"),
-    supabase.from("projects").select("job_number, name, town, address, customers(name, customer_contacts(name, is_primary))").eq("id", projectId).maybeSingle(),
+    supabase.from("projects").select("job_number, name, town, address, customers(name, email, address, customer_contacts(name, email, is_primary))").eq("id", projectId).maybeSingle(),
     supabase.from("units").select("id, abbr"),
     jobMeasures(supabase, projectId),
   ]);
@@ -64,7 +64,7 @@ export async function buildClientCopy(supabase: SupabaseClient, projectId: strin
     };
   });
   const total = docPrice(priced, Math.round(out.reduce((s, g) => s + g.total, 0) * 100) / 100);
-  const customer = job.customers as unknown as { name: string; customer_contacts: { name: string; is_primary: boolean }[] } | null;
+  const customer = job.customers as unknown as { name: string; email: string | null; address: string | null; customer_contacts: { name: string; email: string | null; is_primary: boolean }[] } | null;
   const contact = customer?.customer_contacts.find((c) => c.is_primary) ?? customer?.customer_contacts[0];
   return {
     number: docNumber(job.job_number, est.seq),
@@ -72,6 +72,8 @@ export async function buildClientCopy(supabase: SupabaseClient, projectId: strin
     name: est.name,
     issued_on: est.issued_on,
     prepared_for: [...new Set([contact?.name, customer?.name].filter((x): x is string => !!x))],
+    prepared_for_details: [contact?.email || customer?.email, job.address || customer?.address].filter((x): x is string => !!x),
+    due_days: (est.document_templates as unknown as { due_days: number | null } | null)?.due_days ?? null,
     project: [job.name, job.address || job.town].filter(Boolean) as string[],
     intro: est.intro,
     terms: est.terms,

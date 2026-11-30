@@ -161,7 +161,7 @@ export default function EstimateEditor(props: {
         <span className="pill">{STATUS_LABEL[est.status]}</span>
         <span className="fine" aria-live="polite">{saved}</span>
         <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <Link className="btn ghost" href={`/projects/${props.projectId}/estimates/${est.id}/preview`}>Preview client copy</Link>
+          <Link className="btn ghost" href={`/projects/${props.projectId}/estimates/${est.id}/preview`}>{est.status === "draft" ? "Preview client copy" : "Client copy & PDF"}</Link>
           {est.status === "pending" && (
             <button className="btn ghost" disabled={pending} onClick={() => start(async () => { const r = await recallEstimate(est.id, props.projectId); if (r.error) setError(r.error); else { setEst({ ...est, status: "draft" }); setNote(r.ok ?? ""); } })}>Take back</button>
           )}

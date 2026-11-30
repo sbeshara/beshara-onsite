@@ -2,6 +2,10 @@ import DocumentsTable, { docFilter, type DocRow } from "@/components/DocumentsTa
 import type { ClientCopy } from "@/lib/client-copy";
 import { DOC_PRICE_FIELDS, docPrice, type DocPrice } from "@/lib/estimates";
 import { createClient } from "@/lib/supabase/server";
+import { getMe } from "@/lib/auth";
+import { getBranding } from "@/lib/proposal-branding";
+import { isAdminRole } from "@/lib/types";
+import LookEditor from "./LookEditor";
 
 export const metadata = { title: "Documents · Beshara OnSite" };
 
@@ -11,6 +15,7 @@ export default async function AllDocuments({ searchParams }: { searchParams: Pro
   const filter = docFilter(sp.show);
   const kind = ["Proposal", "Change Order", "Additional Scope"].includes(sp.kind ?? "") ? sp.kind! : null;
   const supabase = await createClient();
+  const me = await getMe();
   let q = supabase.from("estimates").select("id, seq, project_id, kind, name, status, issued_on, signed_at, client_copy, projects(job_number, name)").order("issued_on", { ascending: false }).limit(2000);
   if (kind) q = q.eq("kind", kind);
   const [{ data: ests }, { data: items }, { data: priceRows }] = await Promise.all([
@@ -47,6 +52,12 @@ export default async function AllDocuments({ searchParams }: { searchParams: Pro
         ))}
       </div>
       <DocumentsTable rows={rows} filter={filter} href={(f) => href(f)} showJob />
+      {isAdminRole(me.role) && (
+        <details className="tucked">
+          <summary>Proposal look</summary>
+          <div style={{ padding: 14 }}><LookEditor look={await getBranding()} /></div>
+        </details>
+      )}
     </div>
   );
 }

@@ -7,6 +7,8 @@ export type ClientCopy = {
   name: string;
   issued_on: string;
   prepared_for: string[];
+  prepared_for_details?: string[]; // the client's email and address, under Prepared For
+  due_days?: number | null; // from the document template: "Due in 15 days"
   project: string[];
   intro: string;
   terms: string;

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import ProposalDoc from "@/components/ProposalDoc";
+import PrintButton from "@/components/PrintButton";
+import { getBranding } from "@/lib/proposal-branding";
 import type { ClientCopy } from "@/lib/client-copy";
 import { getMe } from "@/lib/auth";
 import { projectViewer } from "@/lib/viewas";
@@ -34,7 +36,9 @@ export default async function ProposalsPage({ params, searchParams }: { params: 
         </div>
       )}
       {doc ? (
-        <ProposalDoc copy={doc.copy}>
+        <>
+        <div className="otools no-print" style={{ justifyContent: "flex-end" }}><PrintButton /></div>
+        <ProposalDoc copy={doc.copy} look={await getBranding()}>
           {doc.status === "approved" ? (
             <div className="signedbox" style={{ marginTop: 24 }}>
               {doc.signature && <img src={doc.signature} alt={`Signature of ${doc.signed_by_name}`} />}
@@ -48,6 +52,7 @@ export default async function ProposalsPage({ params, searchParams }: { params: 
             <div className="paper-sign">Waiting for the client to sign. {me.role !== "client" ? "Only the client can sign here." : ""}</div>
           )}
         </ProposalDoc>
+        </>
       ) : null}
       {/* Declined ones, folded away at the bottom. */}
       {docs.some((d) => d.status === "denied") && (
