@@ -30,6 +30,8 @@ export default function ProjectTabs({ projectId, fileCount, team = false, office
       {office && tab(`${base}/estimates`, "estimates", "Documents", <BookIcon />)}
       {team && !office && tab(`${base}/scope`, "scope", "Scope", <BookIcon />)}
       {team && tab(`${base}/logs`, "logs", "Daily Logs", <DocIcon />)}
+      {team && tab(`${base}/notes`, "notes", "Notes", <DocIcon />)}
+      {tab(`${base}/punch`, "punch", "Punch List", <DocIcon />)}
       {team && tab(`${base}/plans`, "plans", "Plans & Takeoff", <HardHatIcon />)}
       {office && admin && tab(`${base}/invoicing`, "invoicing", "Invoicing", <DocIcon />)}
       {!team && clientInvoices && tab(`${base}/invoices`, "invoices", "Invoices", <DocIcon />)}

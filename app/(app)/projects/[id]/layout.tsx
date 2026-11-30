@@ -23,12 +23,13 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const supabase = await createClient();
   const fileCountQuery = supabase.from("files").select("id", { count: "exact", head: true }).eq("project_id", id);
   const [{ data: project }, { data: members }, { data: owners }, { count: fileCount }] = await Promise.all([
-    supabase.from("projects").select("id, name, town, scope, phase, status, job_number").eq("id", id).maybeSingle(),
+    supabase.from("projects").select("id, name, town, scope, phase, status, job_number, address, customers(name)").eq("id", id).maybeSingle(),
     supabase.from("project_members").select("user_id, profiles(*)").eq("project_id", id),
     supabase.from("profiles").select("*").eq("role", "owner"),
     v.clientOnly ? fileCountQuery.eq("is_internal", false) : fileCountQuery,
   ]);
   if (!project) notFound();
+  const customer = (project.customers as unknown as { name: string } | null)?.name ?? null;
   // Clients (and previews as a client) get a Proposals tab once something's been sent.
   const { data: sent } = !isTeamRole(me.role) || v.clientOnly ? await supabase.rpc("client_proposals", { p_project: id }) : { data: [] };
   const proposalCount = Array.isArray(sent) ? sent.length : 0;
@@ -45,7 +46,16 @@ export default async function ProjectLayout({ children, params }: { children: Re
         <div className="phead-row">
           <div>
             <h1>{isTeamRole(me.role) && !v.clientOnly && project.job_number ? <span style={{ color: "var(--muted)" }}>{project.job_number} · </span> : null}{project.name}</h1>
-            <div className="sub">{[project.town ? `${project.town}, NJ` : "", project.scope].filter(Boolean).join(" · ")}</div>
+            {/* The full address, so anyone ordering or heading out has it at hand. */}
+            <div className="sub">
+              {customer && customer !== project.name && isTeamRole(me.role) && !v.clientOnly && <b>{customer} · </b>}
+              {project.address ? (
+                <a className="paddr" href={`https://maps.google.com/?q=${encodeURIComponent(project.address)}`} target="_blank" rel="noreferrer">{project.address}</a>
+              ) : (
+                [project.town ? `${project.town}, NJ` : ""].filter(Boolean).join("")
+              )}
+              {project.scope ? ` · ${project.scope}` : ""}
+            </div>
           </div>
           <div className="people">
             <div className="stack">

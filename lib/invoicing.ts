@@ -36,6 +36,13 @@ export async function pushAndSend(invoiceId: string, userId: string) {
       await db.from("invoices").update({ qbo_invoice_id: qboId, qbo_synced_at: new Date().toISOString(), qbo_error: null }).eq("id", invoiceId);
     }
     await api("POST", `/invoice/${qboId}/send?sendTo=${encodeURIComponent(inv.email_to)}`, undefined, true);
+    // QuickBooks' pay-online link (when QuickBooks Payments is on), shown on the client's invoice.
+    try {
+      const got = await api<{ Invoice: { InvoiceLink?: string } }>("GET", `/invoice/${qboId}?include=invoiceLink`);
+      if (got.Invoice?.InvoiceLink) await db.from("invoices").update({ qbo_link: got.Invoice.InvoiceLink }).eq("id", invoiceId);
+    } catch {
+      // No link (online payments off): the client pays the way the invoice says.
+    }
     await db
       .from("invoices")
       .update({ status: inv.status === "draft" ? "sent" : inv.status, sent_at: new Date().toISOString(), sent_by: userId, qbo_error: null })

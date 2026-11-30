@@ -11,12 +11,12 @@ export type StepRow = {
 export type InvoiceRow = {
   id: string; project_id: string; seq: number; description: string; amount: number; status: string; issued_on: string; due_on: string | null;
   sent_at: string | null; paid_total: number; qbo_invoice_id: string | null; qbo_error: string | null; step_id: string | null;
-  invoice_payments: { amount: number; paid_on: string; method: string | null }[];
+  invoice_payments: { id: string; amount: number; paid_on: string; method: string | null; qbo_payment_id: string | null }[];
 };
 
 export async function billing(supabase: SupabaseClient, projectId?: string) {
   let eq = supabase.from("estimates").select("id, seq, kind, name, project_id, client_copy, estimate_payment_steps(id, name, percent, position, reached_at)").eq("status", "approved");
-  let iq = supabase.from("invoices").select("id, project_id, seq, description, amount, status, issued_on, due_on, sent_at, paid_total, qbo_invoice_id, qbo_error, step_id, invoice_payments(amount, paid_on, method)").order("seq", { ascending: false });
+  let iq = supabase.from("invoices").select("id, project_id, seq, description, amount, status, issued_on, due_on, sent_at, paid_total, qbo_invoice_id, qbo_error, step_id, invoice_payments(id, amount, paid_on, method, qbo_payment_id)").order("seq", { ascending: false });
   if (projectId) { eq = eq.eq("project_id", projectId); iq = iq.eq("project_id", projectId); }
   const [{ data: ests }, { data: invs }] = await Promise.all([eq, iq]);
   const invoices = (invs ?? []) as InvoiceRow[];

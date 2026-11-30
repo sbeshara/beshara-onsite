@@ -542,6 +542,64 @@ export async function voidInvoice(invoiceId: string): Promise<Result> {
   }
 }
 
+// A payment received outside QuickBooks (cash, check, wire), recorded by hand.
+// The invoice's status updates from its payments either way.
+export async function recordManualPayment(invoiceId: string, amount: number, paidOn: string, method: string): Promise<Result> {
+  try {
+    const { me } = await requireBilling();
+    if (!(amount > 0)) return { error: "Enter the amount received." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: "Pick the date it was received." };
+    const { data: inv } = await createAdminClient().from("invoices").select("id, project_id, status").eq("id", invoiceId).maybeSingle();
+    if (!inv || inv.status === "void") return { error: "That invoice isn't open." };
+    if (inv.status === "draft") await createAdminClient().from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId);
+    const { error } = await createAdminClient().from("invoice_payments").insert({ invoice_id: invoiceId, amount: Math.round(amount * 100) / 100, paid_on: paidOn, method: method.trim().slice(0, 80) || "Other", recorded_by: me.id });
+    if (error) return { error: "Couldn't record the payment. Try again." };
+    revalidatePath(`/projects/${inv.project_id}/invoicing`);
+    revalidatePath("/office/invoicing");
+    return { ok: "Payment recorded." };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+// Removes a payment that was recorded by hand (QuickBooks payments come and go with QuickBooks).
+export async function removeManualPayment(paymentId: string): Promise<Result> {
+  try {
+    await requireBilling();
+    const { error } = await createAdminClient().from("invoice_payments").delete().eq("id", paymentId).is("qbo_payment_id", null);
+    if (error) return { error: "Couldn't remove it. Try again." };
+    revalidatePath("/", "layout");
+    return { ok: "Payment removed." };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+// For an invoice sent some other way (handed over, emailed yourself): marks it sent.
+export async function markInvoiceSent(invoiceId: string): Promise<Result> {
+  try {
+    const { me } = await requireBilling();
+    const { error } = await createAdminClient().from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId).eq("status", "draft");
+    if (error) return { error: "Couldn't update it. Try again." };
+    revalidatePath("/", "layout");
+    return { ok: "Marked sent." };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function updateInvoiceTemplate(intro: string, howToPay: string, terms: string): Promise<Result> {
+  try {
+    await requireBilling();
+    const { saveInvoiceTemplate } = await import("@/lib/invoice-template");
+    await saveInvoiceTemplate({ intro, howToPay, terms });
+    revalidatePath("/", "layout");
+    return { ok: "Invoice template saved. Every invoice shows it from now on." };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 export async function checkPaymentsNow(): Promise<Result> {
   try {
     await requireOffice();

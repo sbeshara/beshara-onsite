@@ -163,6 +163,14 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const reportsUrl = TEAM_APPS.find((a) => a.key === "reports")?.url;
   const tools = TEAM_APPS.filter((a) => TOOL_KEYS.includes(a.key) && (!a.roles || a.roles.includes(me.role)));
   const access = only ? null : await getAccess();
+  // Notes: open to-dos assigned to you, and the newest note on each job (fails quietly before the database update).
+  let todoQ = supabase.from("note_todos").select("id, text, due_on, project_id, note_id").eq("assignee_id", me.id).is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }).limit(8);
+  let noteQ = supabase.from("job_notes").select("id, body, project_id, created_at, author_id, note_todos(done_at)").order("created_at", { ascending: false }).limit(40);
+  if (ids) { todoQ = todoQ.in("project_id", ids); noteQ = noteQ.in("project_id", ids); }
+  const [{ data: myTodos }, { data: noteRows }] = await Promise.all([todoQ, noteQ]);
+  const latestNotes = ((noteRows ?? []) as { id: string; body: string; project_id: string; created_at: string; author_id: string | null; note_todos: { done_at: string | null }[] }[])
+    .filter((n, i, all) => all.findIndex((x) => x.project_id === n.project_id) === i)
+    .slice(0, 4);
   const activity = await recentActivity(supabase, { seesNumbers: !!access?.seesNumbers, views: !!access?.clientActivity, payments: !!access?.invoicing, only: ids });
   const sectionOf = (p: ProjectRow) => ((JOB_SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction");
 
@@ -214,6 +222,51 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
               )}
             </div>
           </section>
+          {(((myTodos ?? []).length > 0) || latestNotes.length > 0) && (
+            <section>
+              <div className="sec-h"><h2>Notes &amp; To-Dos</h2><span>Team only</span></div>
+              <div className="box">
+                {(myTodos ?? []).length > 0 && (
+                  <>
+                    <div className="dash-sec"><span>Assigned to you</span><span className="pg-count">{(myTodos ?? []).length}</span></div>
+                    <ul className="act">
+                      {(myTodos ?? []).map((t) => (
+                        <li key={t.id}>
+                          <Link href={`/projects/${t.project_id}/notes`}>
+                            <span className="act-ic log" aria-hidden="true">☐</span>
+                            <span style={{ minWidth: 0 }}><span className="t">{projectNames[t.project_id] ?? "A job"}</span><span className="s">{t.text}</span></span>
+                            <span className="act-when">{t.due_on ? `Due ${new Date(`${t.due_on}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {latestNotes.length > 0 && (
+                  <>
+                    <div className="dash-sec"><span>Latest notes</span></div>
+                    <ul className="act">
+                      {latestNotes.map((n) => {
+                        const open = n.note_todos.filter((t) => !t.done_at).length;
+                        return (
+                          <li key={n.id}>
+                            <Link href={`/projects/${n.project_id}/notes`}>
+                              <span className="act-ic" aria-hidden="true">✎</span>
+                              <span style={{ minWidth: 0 }}>
+                                <span className="t"><b>{(n.author_id && people[n.author_id]?.full_name) || "Someone"}</b> · {projectNames[n.project_id] ?? "A job"}{open ? ` · ${open} open to-do${open === 1 ? "" : "s"}` : ""}</span>
+                                <span className="s">{n.body || "To-dos"}</span>
+                              </span>
+                              <span className="act-when">{ago(n.created_at)}</span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
           <section>
             <div className="sec-h"><h2>Recent Activity</h2><span>Last 2 Weeks</span></div>
             <div className="box">
@@ -237,40 +290,7 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
               )}
             </div>
           </section>
-          <section>
-            <div className="sec-h">
-              <h2>{seesAll ? "All Jobs" : "Your Jobs"}</h2>
-              {admin ? <Link className="linkbtn" href="/projects/new">+ New Project</Link> : <span>{plural(projects.length, "Job")}</span>}
-            </div>
-            <div className="box">
-              {projects.length ? (
-                JOB_SECTIONS.flatMap((s) => {
-                  const list = projects.filter((p) => sectionOf(p) === s);
-                  if (!list.length || (s === "Complete" && projects.length > list.length)) return [];
-                  return [<div key={s} className="dash-sec"><span>{s}</span><span className="pg-count">{list.length}</span></div>, ...list.map((p) => {
-                  const team = [...owners, ...p.project_members.map((m) => people[m.user_id]).filter((x) => x && isTeamRole(x.role))];
-                  return (
-                    <Link key={p.id} className="prow" href={`/projects/${p.id}`}>
-                      <span style={{ minWidth: 0 }}>
-                        <h3>{p.name}{unreadProjects.has(p.id) && <span className="dot" aria-label="New messages" />}</h3>
-                        <span className="meta">{[p.town, p.scope].filter(Boolean).join(" · ")}</span>
-                      </span>
-                      <span className="ph">
-                        <PhaseBar phase={p.phase} />
-                        <span className="pl"><b>{PHASES[p.phase]}</b> · step {stageNumber(p.phase)} of {STAGES.length}</span>
-                      </span>
-                      <span className="stack">
-                        {team.map((t) => <Avatar key={t.id} id={t.id} name={t.full_name || t.email} url={t.avatar_url} />)}
-                      </span>
-                    </Link>
-                  );
-                })];
-                })
-              ) : (
-                <div className="empty">{admin ? "No projects yet. Create the first one with + New Project." : "You haven't been assigned to a project yet."}</div>
-              )}
-            </div>
-          </section>
+
         </div>
         <aside className="col">
           {tools.length > 0 && (

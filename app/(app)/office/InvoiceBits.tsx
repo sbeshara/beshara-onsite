@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { checkPaymentsNow, createInvoice, disconnectQuickBooks, sendInvoice, setStepReached, voidInvoice, type Result } from "./actions";
+import { checkPaymentsNow, createInvoice, disconnectQuickBooks, markInvoiceSent, recordManualPayment, removeManualPayment, sendInvoice, setStepReached, updateInvoiceTemplate, voidInvoice, type Result } from "./actions";
 
 export function StepReached({ stepId, projectId, reached }: { stepId: string; projectId: string; reached: boolean }) {
   const [pending, start] = useTransition();
@@ -71,19 +71,79 @@ function InvoiceDialog({ projectId, estimateId, stepId, amount, description, ema
   );
 }
 
-export function InvoiceRowActions({ id, status, inQbo, canSend }: { id: string; status: string; inQbo: boolean; canSend: boolean }) {
+export function InvoiceRowActions({ id, status, inQbo, canSend, balance = 0 }: { id: string; status: string; inQbo: boolean; canSend: boolean; balance?: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [r, setR] = useState<Result>({});
+  const [paying, setPaying] = useState(false);
   if (!canSend) return null;
   const run = (fn: () => Promise<Result>) => start(async () => { const x = await fn(); setR(x); if (x.ok) router.refresh(); });
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       {status === "draft" && <button className="linkbtn" disabled={pending} onClick={() => run(() => sendInvoice(id))}>{pending ? "Sending…" : "Send"}</button>}
+      {status === "draft" && <button className="textbtn" disabled={pending} onClick={() => run(() => markInvoiceSent(id))} title="Sent another way (by hand or your own email)">Mark sent</button>}
       {status === "draft" && !inQbo && <button className="textbtn" disabled={pending} onClick={() => run(() => voidInvoice(id))}>Void</button>}
       {(status === "sent" || status === "partial") && <button className="textbtn" disabled={pending} onClick={() => run(() => sendInvoice(id))}>Resend</button>}
+      {status !== "paid" && status !== "void" && <button className="textbtn" disabled={pending} onClick={() => setPaying(true)}>Record payment</button>}
       {r.error && <small className="err">{r.error}</small>}
+      {paying && <PaymentDialog balance={balance} onClose={() => setPaying(false)} onSave={(amount, date, method) => run(async () => { const x = await recordManualPayment(id, amount, date, method); if (x.ok) setPaying(false); return x; })} busy={pending} error={r.error} />}
     </span>
+  );
+}
+
+// Cash, check or a wire received outside QuickBooks.
+function PaymentDialog({ balance, onClose, onSave, busy, error }: { balance: number; onClose: () => void; onSave: (amount: number, date: string, method: string) => void; busy: boolean; error?: string }) {
+  const [amount, setAmount] = useState(balance > 0 ? balance.toFixed(2) : "");
+  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }));
+  const [method, setMethod] = useState("Check");
+  const [ref, setRef] = useState("");
+  return (
+    <div className="modal-bg" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Record a payment">
+        <h2>Record a payment</h2>
+        <p className="fine">For money received outside QuickBooks. The invoice shows as paid (or partly paid) right away, and the client sees it on their invoice.</p>
+        <div className="form" style={{ maxWidth: "none" }}>
+          <div className="row2">
+            <label className="field">Amount<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label className="field">Received<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          </div>
+          <div className="row2">
+            <label className="field">How<select value={method} onChange={(e) => setMethod(e.target.value)}>{["Check", "Cash", "Wire / ACH", "Card", "Other"].map((m) => <option key={m}>{m}</option>)}</select></label>
+            <label className="field">{method === "Check" ? "Check number" : "Note"}<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Optional" /></label>
+          </div>
+          {error && <p className="err">{error}</p>}
+          <div className="actions">
+            <button className="btn ghost" type="button" onClick={onClose}>Cancel</button>
+            <button className="btn" type="button" disabled={busy} onClick={() => onSave(Number(amount.replace(/[$,\s]/g, "")), date, ref.trim() ? `${method} ${method === "Check" ? "#" : "· "}${ref.trim()}` : method)}>{busy ? "Saving…" : "Record payment"}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RemovePayment({ id }: { id: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return <button className="textbtn" disabled={pending} onClick={() => confirm("Remove this payment?") && start(async () => { await removeManualPayment(id); router.refresh(); })}>Remove</button>;
+}
+
+// Office → Invoicing: the wording every invoice carries.
+export function TemplateEditor({ intro, howToPay, terms }: { intro: string; howToPay: string; terms: string }) {
+  const [pending, start] = useTransition();
+  const [r, setR] = useState<Result>({});
+  const [t, setT] = useState({ intro, howToPay, terms });
+  return (
+    <div className="form" style={{ maxWidth: "none" }}>
+      <label className="field">Note at the top<textarea rows={2} value={t.intro} onChange={(e) => setT({ ...t, intro: e.target.value })} /></label>
+      <label className="field">How to pay (shown until it&apos;s paid)<textarea rows={3} value={t.howToPay} onChange={(e) => setT({ ...t, howToPay: e.target.value })} /></label>
+      <label className="field">Terms at the bottom<textarea rows={3} value={t.terms} onChange={(e) => setT({ ...t, terms: e.target.value })} /></label>
+      {r.error && <p className="err">{r.error}</p>}
+      {r.ok && <p className="ok">{r.ok}</p>}
+      <div className="actions" style={{ justifyContent: "flex-start" }}>
+        <button className="btn" disabled={pending} onClick={() => start(async () => setR(await updateInvoiceTemplate(t.intro, t.howToPay, t.terms)))}>{pending ? "Saving…" : "Save template"}</button>
+      </div>
+    </div>
   );
 }
 

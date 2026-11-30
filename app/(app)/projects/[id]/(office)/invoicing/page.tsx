@@ -4,7 +4,8 @@ import { billing, INVOICE_LABEL } from "@/lib/billing";
 import { docNumber } from "@/lib/estimates";
 import { usd } from "@/lib/office";
 import { createClient } from "@/lib/supabase/server";
-import { InvoiceButton, InvoiceRowActions, StepReached } from "@/app/(app)/office/InvoiceBits";
+import { InvoiceButton, InvoiceRowActions, RemovePayment, StepReached } from "@/app/(app)/office/InvoiceBits";
+import Link from "next/link";
 
 export const metadata = { title: "Invoicing · Beshara OnSite" };
 const day = (d: string) => new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -33,6 +34,7 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
         <div><span>Paid</span><b>{usd(paid)}</b></div>
         <div><span>Left to bill</span><b>{usd(Math.max(0, contract - billed))}</b></div>
       </div>
+      <p className="fine">Status comes from QuickBooks when the client pays online. Paid by cash or check? Use <b>Record payment</b> on that invoice.</p>
       {estimates.length ? estimates.map((e) => (
         <section key={e.id} className="ocard">
           <div className="sec-h" style={{ marginBottom: 0 }}><h2>{e.name}</h2><span>{e.kind} {docNumber(job?.job_number, e.seq)} · {usd(e.total)}</span></div>
@@ -51,8 +53,8 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
                         {inv ? (
                           <>
                             <span className={`pill ${inv.status === "paid" ? "bc-done" : inv.status === "partial" || inv.status === "sent" ? "warn" : ""}`}>{INVOICE_LABEL[inv.status]}</span>{" "}
-                            <span className="fine">Invoice {docNumber(job?.job_number, inv.seq)}{inv.sent_at ? ` · sent ${day(inv.sent_at)}` : ""}</span>
-                            {inv.invoice_payments.map((p, i) => <small key={i}>Paid {usd(Number(p.amount), true)} on {day(p.paid_on)}{p.method ? ` · ${p.method}` : ""}</small>)}
+                            <Link className="fine" href={`/projects/${id}/invoices/${inv.id}`} title="Open the invoice as the client sees it">Invoice {docNumber(job?.job_number, inv.seq)} ↗</Link><span className="fine">{inv.sent_at ? ` · sent ${day(inv.sent_at)}` : ""}</span>
+                            {inv.invoice_payments.map((p) => <small key={p.id}>Paid {usd(Number(p.amount), true)} on {day(p.paid_on)}{p.method ? ` · ${p.method}` : ""}{p.qbo_payment_id ? " · from QuickBooks" : <> · recorded by hand <RemovePayment id={p.id} /></>}</small>)}
                             {inv.status === "partial" && <small className="err">Balance {usd(Number(inv.amount) - Number(inv.paid_total), true)}</small>}
                             {inv.qbo_error && <small className="err">{inv.qbo_error}</small>}
                           </>
@@ -64,7 +66,7 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
                       </td>
                       <td className="r" style={{ whiteSpace: "nowrap" }}>
                         {inv ? (
-                          <InvoiceRowActions id={inv.id} status={inv.status} inQbo={!!inv.qbo_invoice_id} canSend={canSend} />
+                          <InvoiceRowActions id={inv.id} status={inv.status} inQbo={!!inv.qbo_invoice_id} canSend={canSend} balance={Number(inv.amount) - Number(inv.paid_total)} />
                         ) : (
                           <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                             <StepReached stepId={s.id} projectId={id} reached={!!s.reached_at} />
@@ -84,7 +86,11 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
         <section className="ocard">
           <h2>Other invoices</h2>
           {invoices.filter((i) => !i.step_id).map((i) => (
-            <div key={i.id} className="sumrow"><span>{docNumber(job?.job_number, i.seq)} · {i.description}</span><b>{usd(Number(i.amount), true)} · {INVOICE_LABEL[i.status]}</b></div>
+            <div key={i.id} className="sumrow">
+              <span><Link href={`/projects/${id}/invoices/${i.id}`}>{docNumber(job?.job_number, i.seq)}</Link> · {i.description}</span>
+              <b>{usd(Number(i.amount), true)} · {INVOICE_LABEL[i.status]}</b>
+              <InvoiceRowActions id={i.id} status={i.status} inQbo={!!i.qbo_invoice_id} canSend={canSend} balance={Number(i.amount) - Number(i.paid_total)} />
+            </div>
           ))}
         </section>
       )}

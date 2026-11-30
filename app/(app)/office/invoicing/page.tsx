@@ -6,7 +6,8 @@ import { docNumber } from "@/lib/estimates";
 import { usd } from "@/lib/office";
 import { connection, qboConfigured } from "@/lib/qbo";
 import { createClient } from "@/lib/supabase/server";
-import { InvoiceButton, QboControls } from "../InvoiceBits";
+import { InvoiceButton, QboControls, TemplateEditor } from "../InvoiceBits";
+import { getInvoiceTemplate } from "@/lib/invoice-template";
 
 export const metadata = { title: "Invoicing · Beshara OnSite" };
 export const dynamic = "force-dynamic";
@@ -83,7 +84,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
                 const j = job.get(i.project_id), last = i.invoice_payments.at(-1);
                 return (
                   <tr key={i.id}>
-                    <td><Link className="rowlink" href={`/projects/${i.project_id}/invoicing`}>{docNumber(j?.job_number, i.seq)}</Link><small>{i.description}</small></td>
+                    <td><Link className="rowlink" href={`/projects/${i.project_id}/invoices/${i.id}`} title="Open the invoice as the client sees it">{docNumber(j?.job_number, i.seq)}</Link><small>{i.description}</small></td>
                     <td>{j?.customers?.name ?? j?.name}</td>
                     <td><span className={`pill ${i.status === "paid" ? "bc-done" : i.status === "draft" ? "" : "warn"}`}>{INVOICE_LABEL[i.status]}</span>{i.qbo_error && <small className="err">{i.qbo_error}</small>}</td>
                     <td>{i.sent_at ? day(i.sent_at) : ""}{i.sent_at && i.status !== "paid" && <small>{Math.floor((today - new Date(i.sent_at).getTime()) / 864e5)} days out</small>}</td>
@@ -99,6 +100,13 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
           </table>
         </div>
       </section>
+      <details className="tucked">
+        <summary>Invoice template</summary>
+        <div style={{ padding: 14 }}>
+          <p className="fine">The wording on every invoice your clients open. Invoices are separate from proposals: one amount due for a payment step, with a Pay Online button when QuickBooks Payments is on.</p>
+          <TemplateEditor {...(await getInvoiceTemplate())} />
+        </div>
+      </details>
     </div>
   );
 }

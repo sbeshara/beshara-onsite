@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { docNumber } from "@/lib/estimates";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +35,8 @@ export default async function ClientInvoices({ params }: { params: Promise<{ id:
             {list.map((i) => {
               const open = Number(i.amount) - Number(i.paid_total);
               return (
-                <li key={i.id}>
+                <li key={i.id} className="inv-link">
+                  <Link href={`/projects/${id}/invoices/${i.id}`} className="inv-cover" aria-label={`Open invoice ${docNumber(job?.job_number ?? null, i.seq)}`} />
                   <div className="inv-main">
                     <b>{i.description.replace(/\s*\(JobTread [^)]*\)\s*$/, "") || "Invoice"}</b>
                     <small>Invoice {docNumber(job?.job_number ?? null, i.seq)} · {day(i.issued_on)}{i.due_on && i.status !== "paid" ? ` · due ${day(i.due_on)}` : ""}</small>

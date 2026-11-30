@@ -67,6 +67,7 @@ export default function Rail({
               {nav(`${base}/files`, <DocIcon />, "Files")}
               {proposals > 0 && nav(`${base}/proposals`, <BookIcon />, "Proposals")}
               {clientInvoices && nav(`${base}/invoices`, <DocIcon />, "Invoices")}
+              {nav(`${base}/punch`, <DocIcon />, "Punch List")}
             </>
           )}
           {nav("/account", <PeopleIcon />, "Your Account")}
@@ -92,6 +93,7 @@ export default function Rail({
     <nav className="panel rail" aria-label="Main">
       <div className="rail-sec">
         {nav("/", <GridIcon />, "Dashboard", path === "/")}
+        {nav("/messages", <ChatIcon />, <>Messages{unread.length > 0 && <span className="newb" aria-label="New messages">New</span>}</>)}
       </div>
 
       {office && (

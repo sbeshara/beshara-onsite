@@ -5,8 +5,11 @@ import { useMemo, useState } from "react";
 import Camera from "@/components/Camera";
 import { createClient } from "@/lib/supabase/client";
 
+// The trades on site that day, each with what they did and how many people.
+export const TRADES = ["Daily Labor", "Demo", "Framing", "Drywall", "Electrical", "Plumbing", "HVAC", "Fire / Sprinkler", "Low Voltage / IT", "Flooring", "Tile", "Cabinetry / Millwork", "Painting", "Doors & Hardware", "Glass", "Roofing", "Concrete", "Cleaning", "Inspection", "Delivery", "Other"];
+export type Entry = { trade: string; people: number | null; notes: string };
 export type Log = {
-  id: string; log_date: string; author_id: string | null; author: string; notes: string; weather: string; crew: string; created_at: string;
+  id: string; log_date: string; author_id: string | null; author: string; notes: string; weather: string; crew: string; entries: Entry[]; created_at: string;
   photos: { id: string; path: string; url: string }[];
 };
 
@@ -40,6 +43,14 @@ export default function DailyLogs({ projectId, logs, meId, admin, readOnly, star
               </div>
               {!readOnly && (l.author_id === meId || admin) && <button className="textbtn" onClick={() => setEditing(l.id)}>Edit</button>}
             </header>
+            {l.entries.length > 0 && (
+              <ul className="dlog-trades">
+                {l.entries.map((e, i) => (
+                  <li key={i}><b>{e.trade}</b>{e.people ? <span className="dlog-ppl">{e.people} {e.people === 1 ? "person" : "people"}</span> : null}{e.notes && <span>{e.notes}</span>}</li>
+                ))}
+                {l.entries.some((e) => e.people) && <li className="dlog-total"><b>On site</b><span className="dlog-ppl">{l.entries.reduce((n, e) => n + (e.people ?? 0), 0)} people</span></li>}
+              </ul>
+            )}
             {l.crew && <p className="dlog-crew"><b>On site:</b> {l.crew}</p>}
             {l.notes && <p className="dlog-notes">{l.notes}</p>}
             {l.photos.length > 0 && (
@@ -71,7 +82,10 @@ function LogForm({ projectId, log, onDone }: { projectId: string; log?: Log; onD
   const router = useRouter();
   const [date, setDate] = useState(log?.log_date ?? nyToday());
   const [weather, setWeather] = useState(log?.weather ?? "");
-  const [crew, setCrew] = useState(log?.crew ?? "");
+  const [crew] = useState(log?.crew ?? "");
+  const [entries, setEntries] = useState<Entry[]>(log?.entries?.length ? log.entries : [{ trade: "Daily Labor", people: null, notes: "" }]);
+  const setEntry = (i: number, patch: Partial<Entry>) => setEntries((all) => all.map((e, n) => (n === i ? { ...e, ...patch } : e)));
+  const people = entries.reduce((n, e) => n + (e.people ?? 0), 0);
   const [notes, setNotes] = useState(log?.notes ?? "");
   const [kept, setKept] = useState(log?.photos ?? []);
   const [added, setAdded] = useState<{ blob: Blob; url: string }[]>([]);
@@ -81,11 +95,12 @@ function LogForm({ projectId, log, onDone }: { projectId: string; log?: Log; onD
 
   async function save() {
     setError("");
-    if (!notes.trim() && !added.length && !kept.length) return setError("Write a note or add a photo. Even \"Quiet day, nothing on site\" counts.");
+    const lines = entries.filter((e) => e.notes.trim() || e.people).map((e) => ({ trade: e.trade, people: e.people || null, notes: e.notes.trim() }));
+    if (!notes.trim() && !lines.length && !added.length && !kept.length) return setError("Add what a trade did, a note or a photo. Even \"Quiet day, nothing on site\" counts.");
     setBusy("Saving…");
     try {
       let id = log?.id;
-      const fields = { log_date: date, weather: weather.trim(), crew: crew.trim(), notes: notes.trim() };
+      const fields = { log_date: date, weather: weather.trim(), crew: crew.trim(), notes: notes.trim(), entries: lines };
       if (id) {
         const { error } = await supabase.from("daily_logs").update(fields).eq("id", id);
         if (error) throw error;
@@ -131,12 +146,28 @@ function LogForm({ projectId, log, onDone }: { projectId: string; log?: Log; onD
   return (
     <section className="ocard dlog-form">
       <h2>{log ? "Edit daily log" : "Today's daily log"}</h2>
-      <div className="row3">
+      <div className="row2">
         <label className="field">Date<input type="date" value={date} max={nyToday()} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="field">Weather<input value={weather} onChange={(e) => setWeather(e.target.value)} placeholder="e.g. Sunny, 45°F" /></label>
-        <label className="field">On site<input value={crew} onChange={(e) => setCrew(e.target.value)} placeholder="Who was there: crews, subs, inspector" /></label>
       </div>
-      <label className="field">Notes<textarea rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Work done today, deliveries, inspections, issues, what's next." /></label>
+      <div className="trades">
+        <div className="trades-h"><span>Trade</span><span># People</span><span>What they did</span><span /></div>
+        {entries.map((e, i) => (
+          <div key={i} className="trade-row">
+            <select value={e.trade} onChange={(ev) => setEntry(i, { trade: ev.target.value })} aria-label="Trade">
+              {TRADES.map((t) => <option key={t}>{t}</option>)}
+            </select>
+            <input type="number" min={0} inputMode="numeric" value={e.people ?? ""} onChange={(ev) => setEntry(i, { people: ev.target.value === "" ? null : Math.max(0, Math.round(Number(ev.target.value))) })} placeholder={e.trade === "Daily Labor" ? "How many" : "Optional"} aria-label="Number of people" />
+            <textarea rows={1} value={e.notes} onChange={(ev) => setEntry(i, { notes: ev.target.value })} placeholder={e.trade === "Daily Labor" ? "e.g. Cleanup, moved material to 2nd floor" : `What ${e.trade.toLowerCase()} did today`} aria-label="What they did" />
+            <button type="button" className="ei-x" onClick={() => setEntries((all) => all.filter((_, n) => n !== i))} aria-label="Remove this trade">×</button>
+          </div>
+        ))}
+        <div className="trades-f">
+          <button type="button" className="textbtn" onClick={() => setEntries((all) => [...all, { trade: "Framing", people: null, notes: "" }])}>+ Add a trade</button>
+          {people > 0 && <span className="fine">{people} {people === 1 ? "person" : "people"} on site</span>}
+        </div>
+      </div>
+      <label className="field">Other notes<textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Deliveries, inspections, issues, what's next." /></label>
       <div className="dlog-photos">
         {kept.map((p) => (
           <span key={p.id} className="dlog-ph edit">
