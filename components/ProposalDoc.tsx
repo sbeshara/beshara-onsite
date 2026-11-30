@@ -20,7 +20,7 @@ export default function ProposalDoc({ copy, look = PLAIN, children }: { copy: Cl
       {/* Cover */}
       <section className="prop-cover">
         <div className="prop-hero" style={look.cover_url ? { backgroundImage: `url("${look.cover_url}")` } : undefined}>
-          <div className="prop-logobox"><span className="logo prop-logo" role="img" aria-label="Beshara Builders" /></div>
+          <span className="prop-mark" role="img" aria-label="Beshara Builders, Healthcare Construction Management" />
         </div>
         <div className="prop-band">
           <h1>{copy.project[0] ?? copy.name}</h1>
@@ -36,7 +36,7 @@ export default function ProposalDoc({ copy, look = PLAIN, children }: { copy: Cl
       {/* Scope */}
       <section className="prop-body">
         <header className="prop-head">
-          <span className="logo prop-logo sm" role="img" aria-label="Beshara Builders" />
+          <span className="prop-mark sm" role="img" aria-label="Beshara Builders, Healthcare Construction Management" />
           <div>
             <b>{copy.name}{copy.name.endsWith(copy.number) ? "" : ` ${copy.number}`}</b>
             <small>Issued {issued}{copy.due_days ? ` · Due in ${copy.due_days} days` : ""}</small>

@@ -1366,3 +1366,8 @@ textarea.sheet-in{height:27px}
 .look-cover{aspect-ratio:2.3;border-radius:10px;border:1px solid var(--line);background:var(--sunk) center/cover no-repeat;display:grid;place-items:center;color:var(--muted);font-size:13px}
 .look-color{display:flex;gap:8px;align-items:center}
 .look-color input[type=color]{width:44px;height:36px;padding:2px;border-radius:8px}
+
+/* The logo with "Healthcare Construction Management", no background, in the band color */
+.prop-mark{display:block;background:var(--band);-webkit-mask:url(/logo-hcm.png) left center/contain no-repeat;mask:url(/logo-hcm.png) left center/contain no-repeat}
+.prop-hero .prop-mark{position:absolute;left:6%;top:clamp(18px,4vw,36px);width:clamp(170px,30%,260px);aspect-ratio:2.27}
+.prop-mark.sm{width:150px;aspect-ratio:2.27}
