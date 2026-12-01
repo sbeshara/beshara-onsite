@@ -1472,3 +1472,5 @@ textarea.sheet-in{height:27px}
 .iz-terms{margin-top:22px;font-size:12px;color:#7a837e;white-space:pre-wrap}
 @media (max-width:640px){.iz-who{grid-template-columns:1fr}}
 @media print{.iz{max-width:none;page:pzcover}.iz-body{padding:.3in .75in}}
+/* Dialogs opened from inside a table cell don't inherit its alignment or wrapping */
+.modal-bg{text-align:left;white-space:normal}

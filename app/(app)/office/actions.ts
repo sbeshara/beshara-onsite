@@ -549,10 +549,10 @@ export async function recordManualPayment(invoiceId: string, amount: number, pai
     const { me } = await requireBilling();
     if (!(amount > 0)) return { error: "Enter the amount received." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: "Pick the date it was received." };
-    const { data: inv } = await createAdminClient().from("invoices").select("id, project_id, status").eq("id", invoiceId).maybeSingle();
+    const { data: inv } = await (await createClient()).from("invoices").select("id, project_id, status").eq("id", invoiceId).maybeSingle();
     if (!inv || inv.status === "void") return { error: "That invoice isn't open." };
-    if (inv.status === "draft") await createAdminClient().from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId);
-    const { error } = await createAdminClient().from("invoice_payments").insert({ invoice_id: invoiceId, amount: Math.round(amount * 100) / 100, paid_on: paidOn, method: method.trim().slice(0, 80) || "Other", recorded_by: me.id });
+    if (inv.status === "draft") await (await createClient()).from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId);
+    const { error } = await (await createClient()).from("invoice_payments").insert({ invoice_id: invoiceId, amount: Math.round(amount * 100) / 100, paid_on: paidOn, method: method.trim().slice(0, 80) || "Other", recorded_by: me.id });
     if (error) return { error: "Couldn't record the payment. Try again." };
     revalidatePath(`/projects/${inv.project_id}/invoicing`);
     revalidatePath("/office/invoicing");
@@ -566,7 +566,7 @@ export async function recordManualPayment(invoiceId: string, amount: number, pai
 export async function removeManualPayment(paymentId: string): Promise<Result> {
   try {
     await requireBilling();
-    const { error } = await createAdminClient().from("invoice_payments").delete().eq("id", paymentId).is("qbo_payment_id", null);
+    const { error } = await (await createClient()).from("invoice_payments").delete().eq("id", paymentId).is("qbo_payment_id", null);
     if (error) return { error: "Couldn't remove it. Try again." };
     revalidatePath("/", "layout");
     return { ok: "Payment removed." };
@@ -579,7 +579,7 @@ export async function removeManualPayment(paymentId: string): Promise<Result> {
 export async function markInvoiceSent(invoiceId: string): Promise<Result> {
   try {
     const { me } = await requireBilling();
-    const { error } = await createAdminClient().from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId).eq("status", "draft");
+    const { error } = await (await createClient()).from("invoices").update({ status: "sent", sent_at: new Date().toISOString(), sent_by: me.id }).eq("id", invoiceId).eq("status", "draft");
     if (error) return { error: "Couldn't update it. Try again." };
     revalidatePath("/", "layout");
     return { ok: "Marked sent." };

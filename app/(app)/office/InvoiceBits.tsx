@@ -57,11 +57,11 @@ function InvoiceDialog({ projectId, estimateId, stepId, amount, description, ema
             </div>
             <label className="field">Email it to<input name="email_to" type="email" defaultValue={email} required /></label>
             <label className="field">Note on the invoice<textarea name="memo" rows={2} placeholder="Optional, e.g. thank you for your business" /></label>
-            <p className="fine">Send creates the invoice in QuickBooks Online and QuickBooks emails it, with its pay-online link if you take payments there. Payments recorded in QuickBooks show up here.</p>
+            <p className="fine"><b>Send through QuickBooks:</b> QuickBooks emails it with the Pay Online link (card or ACH), and the payment marks it paid here on its own.<br /><b>Save, I&apos;ll send the PDF:</b> for a bank or loan. Open the invoice, Download PDF, email it yourself, then Mark sent, and Record payment when the money comes in.</p>
             {state.error && <p className="err" role="alert">{state.error}</p>}
             <div className="actions">
               <button className="btn ghost" type="button" onClick={onClose}>Cancel</button>
-              <button className="btn ghost" type="submit" name="send" value="0" disabled={pending}>Save draft</button>
+              <button className="btn ghost" type="submit" name="send" value="0" disabled={pending}>Save, I&apos;ll send the PDF</button>
               <button className="btn" type="submit" name="send" value="1" disabled={pending}>{pending ? "Working…" : "Send through QuickBooks"}</button>
             </div>
           </form>
@@ -108,8 +108,8 @@ function PaymentDialog({ balance, onClose, onSave, busy, error }: { balance: num
             <label className="field">Received<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           </div>
           <div className="row2">
-            <label className="field">How<select value={method} onChange={(e) => setMethod(e.target.value)}>{["Check", "Cash", "Wire / ACH", "Card", "Other"].map((m) => <option key={m}>{m}</option>)}</select></label>
-            <label className="field">{method === "Check" ? "Check number" : "Note"}<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Optional" /></label>
+            <label className="field">How<select value={method} onChange={(e) => setMethod(e.target.value)}>{["Check", "Bank loan / financing", "Wire / ACH", "Cash", "Card", "Other"].map((m) => <option key={m}>{m}</option>)}</select></label>
+            <label className="field">{method === "Check" ? "Check number" : method.startsWith("Bank") ? "Bank or loan reference" : "Note"}<input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Optional" /></label>
           </div>
           {error && <p className="err">{error}</p>}
           <div className="actions">
