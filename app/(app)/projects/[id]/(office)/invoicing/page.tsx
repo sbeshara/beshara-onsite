@@ -15,6 +15,7 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
   const { me, invoicing } = await getAccess();
   const canSend = invoicing; // Roles & Permissions → Invoicing
   if (!canSend) redirect("/");
+  await (await import("@/lib/invoicing")).checkPaymentsIfStale();
   const supabase = await createClient();
   const [{ steps, invoices }, { data: job }] = await Promise.all([
     billing(supabase, id),
@@ -54,7 +55,7 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
                           <>
                             <span className={`pill ${inv.status === "paid" ? "bc-done" : inv.status === "partial" || inv.status === "sent" ? "warn" : ""}`}>{INVOICE_LABEL[inv.status]}</span>{" "}
                             <Link className="fine" href={`/projects/${id}/invoices/${inv.id}`} title="Open the invoice as the client sees it">Invoice {docNumber(job?.job_number, inv.seq)} ↗</Link><span className="fine">{inv.sent_at ? ` · sent ${day(inv.sent_at)}` : ""}</span>
-                            {inv.invoice_payments.map((p) => <small key={p.id}>Paid {usd(Number(p.amount), true)} on {day(p.paid_on)}{p.method ? ` · ${p.method}` : ""}{p.qbo_payment_id ? " · from QuickBooks" : <> · recorded by hand <RemovePayment id={p.id} /></>}</small>)}
+                            {inv.invoice_payments.map((p) => <small key={p.id}>Paid {usd(Number(p.amount), true)} on {day(p.paid_on)}{p.method ? ` · ${p.method}` : ""}{p.qbo_payment_id ? (p.method?.startsWith("QuickBooks") ? "" : ` · QuickBooks payment #${p.qbo_payment_id}`) : <> · recorded by hand <RemovePayment id={p.id} /></>}</small>)}
                             {inv.status === "partial" && <small className="err">Balance {usd(Number(inv.amount) - Number(inv.paid_total), true)}</small>}
                             {inv.qbo_error && <small className="err">{inv.qbo_error}</small>}
                           </>

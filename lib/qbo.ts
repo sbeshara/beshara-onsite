@@ -167,9 +167,11 @@ export type QboPayment = {
 };
 
 // Payment method as people say it: "ACH", "Check #1042", "Credit card".
+// "QuickBooks payment #123 · ACH · ref 4471": how it was paid and QuickBooks'
+// own payment number, so the office can quote it without logging in.
 export function methodLabel(p: QboPayment) {
   const m = p.PaymentMethodRef?.name ?? "";
-  return [m || "Payment", p.PaymentRefNum ? `#${p.PaymentRefNum}` : ""].filter(Boolean).join(" ");
+  return [`QuickBooks payment #${p.Id}`, m, p.PaymentRefNum ? `ref ${p.PaymentRefNum}` : ""].filter(Boolean).join(" · ").slice(0, 120);
 }
 
 // Intuit signs webhook bodies with the app's verifier token.

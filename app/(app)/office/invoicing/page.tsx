@@ -19,6 +19,7 @@ export default async function InvoicingPage({ searchParams }: { searchParams: Pr
   const { me, invoicing } = await getAccess();
   const canSend = invoicing; // Roles & Permissions → Invoicing
   if (!canSend) redirect("/");
+  await (await import("@/lib/invoicing")).checkPaymentsIfStale();
   const supabase = await createClient();
   const [{ steps, invoices }, { data: jobs }, conn] = await Promise.all([
     billing(supabase),

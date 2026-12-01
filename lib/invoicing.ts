@@ -76,6 +76,20 @@ export async function removePayment(qboPaymentId: string) {
   await createAdminClient().from("invoice_payments").delete().eq("qbo_payment_id", qboPaymentId);
 }
 
+// When someone opens Invoicing and QuickBooks hasn't been checked for 15
+// minutes, check it now, so a missed instant notice never leaves an invoice
+// looking unpaid. Never throws: a QuickBooks hiccup just waits for next time.
+export async function checkPaymentsIfStale() {
+  try {
+    const { data: c } = await createAdminClient().from("qbo_connection").select("last_payment_check").maybeSingle();
+    if (!c) return;
+    if (c.last_payment_check && Date.now() - new Date(c.last_payment_check).getTime() < 15 * 60e3) return;
+    await checkPayments();
+  } catch {
+    // Try again on the next visit.
+  }
+}
+
 // Pulls payments changed in QuickBooks since the last check (up to 30 days back).
 export async function checkPayments() {
   const db = createAdminClient();
