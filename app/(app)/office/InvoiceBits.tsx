@@ -57,12 +57,11 @@ function InvoiceDialog({ projectId, estimateId, stepId, amount, description, ema
             </div>
             <label className="field">Email it to<input name="email_to" type="email" defaultValue={email} required /></label>
             <label className="field">Note on the invoice<textarea name="memo" rows={2} placeholder="Optional, e.g. thank you for your business" /></label>
-            <p className="fine"><b>Send through QuickBooks:</b> QuickBooks emails it with the Pay Online link (card or ACH), and the payment marks it paid here on its own.<br /><b>Save, I&apos;ll send the PDF:</b> for a bank or loan. Open the invoice, Download PDF, email it yourself, then Mark sent, and Record payment when the money comes in.</p>
+            <p className="fine">Next you&apos;ll see the invoice exactly as the client (or their bank) will. From there: Download PDF, Send through QuickBooks, or Mark sent.</p>
             {state.error && <p className="err" role="alert">{state.error}</p>}
             <div className="actions">
               <button className="btn ghost" type="button" onClick={onClose}>Cancel</button>
-              <button className="btn ghost" type="submit" name="send" value="0" disabled={pending}>Save, I&apos;ll send the PDF</button>
-              <button className="btn" type="submit" name="send" value="1" disabled={pending}>{pending ? "Working…" : "Send through QuickBooks"}</button>
+              <button className="btn" type="submit" name="send" value="0" disabled={pending}>{pending ? "Creating…" : "Create & preview"}</button>
             </div>
           </form>
         )}
@@ -80,7 +79,7 @@ export function InvoiceRowActions({ id, status, inQbo, canSend, balance = 0 }: {
   const run = (fn: () => Promise<Result>) => start(async () => { const x = await fn(); setR(x); if (x.ok) router.refresh(); });
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      {status === "draft" && <button className="linkbtn" disabled={pending} onClick={() => run(() => sendInvoice(id))}>{pending ? "Sending…" : "Send"}</button>}
+      {status === "draft" && <button className="linkbtn" disabled={pending} onClick={() => confirm("Send this invoice through QuickBooks? QuickBooks emails it to the client with the Pay Online link.") && run(() => sendInvoice(id))}>{pending ? "Sending…" : "Send through QuickBooks"}</button>}
       {status === "draft" && <button className="textbtn" disabled={pending} onClick={() => run(() => markInvoiceSent(id))} title="Sent another way (by hand or your own email)">Mark sent</button>}
       {status === "draft" && !inQbo && <button className="textbtn" disabled={pending} onClick={() => run(() => voidInvoice(id))}>Void</button>}
       {(status === "sent" || status === "partial") && <button className="textbtn" disabled={pending} onClick={() => run(() => sendInvoice(id))}>Resend</button>}

@@ -474,6 +474,7 @@ export async function setStepReached(stepId: string, projectId: string, on: bool
 }
 
 export async function createInvoice(_prev: Result, form: FormData): Promise<Result> {
+  let preview: string | null = null;
   try {
     const { me } = await requireBilling();
     const projectId = clean(form.get("project_id"));
@@ -500,7 +501,10 @@ export async function createInvoice(_prev: Result, form: FormData): Promise<Resu
     if (error || !inv) return { error: error?.code === "23505" ? "That payment step already has an invoice." : "Couldn't create the invoice. Try again." };
     revalidatePath(`/projects/${projectId}/invoicing`);
     revalidatePath("/office/invoicing");
-    if (form.get("send") !== "1") return { ok: "Invoice saved as a draft." };
+    // Create & preview: open the invoice as the client will see it, to check
+    // it before downloading or sending.
+    if (form.get("send") !== "1") preview = `/projects/${projectId}/invoices/${inv.id}`;
+    else {
     const { pushAndSend } = await import("@/lib/invoicing");
     try {
       await pushAndSend(inv.id, me.id);
@@ -510,9 +514,11 @@ export async function createInvoice(_prev: Result, form: FormData): Promise<Resu
     revalidatePath(`/projects/${projectId}/invoicing`);
     revalidatePath("/office/invoicing");
     return { ok: `Sent. It's in QuickBooks Online and on its way to ${emailTo}.` };
+    }
   } catch (e) {
     return { error: (e as Error).message };
   }
+  redirect(preview!);
 }
 
 export async function sendInvoice(invoiceId: string): Promise<Result> {

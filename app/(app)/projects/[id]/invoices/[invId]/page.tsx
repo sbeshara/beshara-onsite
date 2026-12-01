@@ -6,6 +6,7 @@ import { docNumber } from "@/lib/estimates";
 import { getInvoiceTemplate } from "@/lib/invoice-template";
 import { getBranding } from "@/lib/proposal-branding";
 import PrintButton from "@/components/PrintButton";
+import { InvoiceRowActions } from "@/app/(app)/office/InvoiceBits";
 import { createClient } from "@/lib/supabase/server";
 import { isTeamRole } from "@/lib/types";
 import { projectViewer } from "@/lib/viewas";
@@ -26,9 +27,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!job) notFound();
   const office = isTeamRole(me.role) && invoicing && !v.clientOnly;
   let row: Omit<InvoiceView, "number" | "bill_to" | "project"> & { seq: number } | null = null;
+  let qboId: string | null = null;
   if (office) {
-    const { data } = await supabase.from("invoices").select("seq, description, amount, status, issued_on, due_on, memo, paid_total, qbo_link, invoice_payments(amount, paid_on, method)").eq("id", invId).eq("project_id", id).maybeSingle();
-    if (data) row = { ...data, pay_link: data.qbo_link, payments: (data.invoice_payments ?? []) as InvoiceView["payments"] };
+    const { data } = await supabase.from("invoices").select("seq, description, amount, status, issued_on, due_on, memo, paid_total, qbo_link, qbo_invoice_id, invoice_payments(amount, paid_on, method)").eq("id", invId).eq("project_id", id).maybeSingle();
+    if (data) { row = { ...data, pay_link: data.qbo_link, payments: (data.invoice_payments ?? []) as InvoiceView["payments"] }; qboId = data.qbo_invoice_id; }
   } else {
     const { data } = await supabase.rpc("client_invoices", { p_project: id });
     const hit = (Array.isArray(data) ? data : []).find((x: { id: string }) => x.id === invId);
@@ -46,11 +48,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     <div className="page">
       <div className="otools no-print" style={{ justifyContent: "space-between" }}>
         <Link className="textbtn" href={office ? `/projects/${id}/invoicing` : `/projects/${id}/invoices`}>← {office ? "Invoicing" : "Invoices"}</Link>
-        <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          {office && <span className="fine">This is what the client sees. Wording: Office → Invoicing → Invoice template.</span>}
+        <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <PrintButton />
+          {office && row.status !== "void" && (
+            <InvoiceRowActions id={invId} status={row.status} inQbo={!!qboId} canSend balance={Number(row.amount) - Number(row.paid_total)} />
+          )}
         </span>
       </div>
+      {office && row.status === "draft" && <p className="clientnote no-print">Draft: only your team sees it. Check it, then Download PDF (for a bank or loan; then Mark sent), or Send through QuickBooks (emails it with the Pay Online link). Wording: Office → Invoicing → Invoice template.</p>}
       <InvoiceDoc inv={inv} template={template} look={await getBranding()} />
     </div>
   );
