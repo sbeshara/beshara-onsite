@@ -401,34 +401,61 @@ export async function deleteEstimate(id: string, projectId: string): Promise<Res
 // Sending for e-signature
 // ---------------------------------------------------------------------------
 
-export async function sendEstimate(estimateId: string, projectId: string, chatId: string | null, message: string): Promise<Result> {
+// Sends a document for signature: freezes the client's copy, makes a private
+// signing link and emails it (optionally also posting in a chat). Returns the
+// link too, so it can be copied and sent another way.
+export async function sendEstimate(estimateId: string, projectId: string, opts: { emailTo: string; message: string; chatId: string | null }): Promise<Result & { link?: string }> {
   try {
     const { me } = await requireOffice();
     const supabase = await createClient();
-    const { data: est } = await supabase.from("estimates").select("status, kind, name").eq("id", estimateId).maybeSingle();
-    if (!est) return { error: "Estimate not found." };
+    const { data: est } = await supabase.from("estimates").select("status, kind, name, sign_token").eq("id", estimateId).maybeSingle();
+    if (!est) return { error: "Document not found." };
     if (est.status === "approved") return { error: "It's already signed." };
+    const emailTo = opts.emailTo.trim();
+    if (emailTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTo)) return { error: "That email address doesn't look right." };
     const { buildClientCopy } = await import("@/app/(app)/projects/[id]/(office)/estimates/load");
     const copy = await buildClientCopy(supabase, projectId, estimateId);
     if (!copy) return { error: "Couldn't build the client's copy." };
     if (!copy.groups.length || copy.total <= 0) return { error: "Add some priced items before sending." };
     const pct = copy.steps.reduce((s, x) => s + x.percent, 0);
     if (copy.steps.length && Math.abs(pct - 100) > 0.01) return { error: `The payment schedule adds up to ${pct}%. Make it 100% before sending.` };
+    // A resend keeps the same link, so an earlier email still works.
+    const token = est.sign_token ?? (await import("node:crypto")).randomBytes(24).toString("base64url");
     const { error } = await supabase
       .from("estimates")
-      .update({ status: "pending", client_copy: copy, sent_at: new Date().toISOString(), sent_by: me.id, declined_at: null, decline_reason: null })
+      .update({ status: "pending", client_copy: copy, sent_at: new Date().toISOString(), sent_by: me.id, declined_at: null, decline_reason: null, sign_token: token, sign_email: emailTo || null })
       .eq("id", estimateId);
     if (error) return { error: "Couldn't send it. Try again." };
-    // Tell the client in their chat (they get the usual email and phone notification).
-    if (chatId) {
-      const link = `/projects/${projectId}/proposals?doc=${estimateId}`;
-      const body = `${message.trim() || `Your ${est.kind.toLowerCase()} is ready to review and sign.`}\n\n[Review and sign ${est.kind} ${copy.number}](${link})`;
-      const { error: mErr } = await supabase.from("messages").insert({ chat_id: chatId, author_id: me.id, body });
-      if (mErr) return { ok: "Sent. It's waiting in the client's Proposals tab, but the chat message didn't post." };
+    const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://onsite.besharabuilders.com").replace(/\/$/, "");
+    const link = `${site}/sign/${token}`;
+    const kind = est.kind.toLowerCase();
+    let emailed = false, emailError = "";
+    if (emailTo) {
+      const { brandEmail, sendEmail, escapeHtml: esc } = await import("@/lib/notify");
+      const note = opts.message.trim() || `Your ${kind} is ready to review and sign.`;
+      const html = brandEmail({
+        tag: est.kind,
+        heading: `${copy.project[0] ?? "Your project"}: ${est.kind} ${copy.number}`,
+        body: `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;white-space:pre-line">${esc(note)}</p>
+          <p style="margin:0 0 6px;font-size:14px;color:#5D6A64">Total: <b style="color:#151B18">${copy.total.toLocaleString("en-US", { style: "currency", currency: "USD" })}</b></p>
+          <p style="margin:18px 0 0"><a href="${link}" style="display:inline-block;background:#455C51;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:999px">Review &amp; Sign</a></p>`,
+        footer: "This link is just for you: it opens your document to review and sign online, no login needed.",
+      });
+      const r = await sendEmail(emailTo, `${est.kind} ${copy.number} from Beshara Builders: please review and sign`, html);
+      emailed = r.ok;
+      if (!r.ok) emailError = r.error ?? "";
     }
-    const { count } = await createAdminClient().from("project_members").select("user_id, profiles!inner(role)", { count: "exact", head: true }).eq("project_id", projectId).eq("profiles.role", "client");
+    if (opts.chatId) {
+      const body = `${opts.message.trim() || `Your ${kind} is ready to review and sign.`}\n\n[Review and sign ${est.kind} ${copy.number}](${link})`;
+      await supabase.from("messages").insert({ chat_id: opts.chatId, author_id: me.id, body });
+    }
     revalidatePath(`/projects/${projectId}/estimates`, "layout");
-    return { ok: count ? `Sent ${est.kind} ${copy.number}. The client can review and sign it in OnSite.` : `Sent, but no client is invited to this project yet. Invite them from the project page so they can sign.` };
+    return {
+      ok: emailTo
+        ? emailed ? `Sent to ${emailTo}. They'll get an email with a Review & Sign button.` : `Ready to sign, but the email didn't go out${emailError === "RESEND_API_KEY is not set" || process.env.RESEND_API_KEY === "off" ? " (email is off on this copy)" : ""}. Copy the link below and send it yourself.`
+        : "Ready to sign. Copy the link below and send it to the client.",
+      link,
+    };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -438,7 +465,7 @@ export async function sendEstimate(estimateId: string, projectId: string, chatId
 export async function recallEstimate(estimateId: string, projectId: string): Promise<Result> {
   try {
     await requireOffice();
-    const { error } = await (await createClient()).from("estimates").update({ status: "draft", client_copy: null }).eq("id", estimateId).eq("status", "pending");
+    const { error } = await (await createClient()).from("estimates").update({ status: "draft", client_copy: null, sign_token: null }).eq("id", estimateId).eq("status", "pending");
     if (error) return { error: "Couldn't take it back. Try again." };
     revalidatePath(`/projects/${projectId}/estimates`, "layout");
     return { ok: "Taken back to draft. The client no longer sees it." };

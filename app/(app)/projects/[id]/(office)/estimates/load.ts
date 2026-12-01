@@ -30,6 +30,9 @@ export async function buildClientCopy(supabase: SupabaseClient, projectId: strin
   // Read on its own so a database without the column still works.
   const { data: showRow } = await supabase.from("estimates").select("client_show").eq("id", estimateId).maybeSingle();
   const show = clientShow(showRow?.client_show);
+  // "Valid N days", set on the document (read on its own, before the database update it's just the template's).
+  const { data: vd } = await supabase.from("estimates").select("valid_days").eq("id", estimateId).maybeSingle();
+  const validDays = (vd?.valid_days as number | null | undefined) ?? null;
   const priced = (await loadDocPrices(supabase, [estimateId])).get(estimateId);
   const oneprice = !!priced && priced.price_mode !== "items"; // per unit or lump sum: no prices on lines or groups
   const abbr = (id: number | null) => units?.find((u) => u.id === id)?.abbr ?? "";
@@ -73,7 +76,7 @@ export async function buildClientCopy(supabase: SupabaseClient, projectId: strin
     issued_on: est.issued_on,
     prepared_for: [...new Set([contact?.name, customer?.name].filter((x): x is string => !!x))],
     prepared_for_details: [contact?.email || customer?.email, job.address || customer?.address].filter((x): x is string => !!x),
-    due_days: (est.document_templates as unknown as { due_days: number | null } | null)?.due_days ?? null,
+    due_days: validDays ?? (est.document_templates as unknown as { due_days: number | null } | null)?.due_days ?? null,
     project: [job.name, job.address || job.town].filter(Boolean) as string[],
     intro: est.intro,
     terms: est.terms,

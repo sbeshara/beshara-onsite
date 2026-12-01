@@ -23,6 +23,13 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
   ]);
   const { data: chats } = await supabase.from("chats").select("id, name").eq("project_id", id).eq("is_internal", false).order("position");
   if (!est) notFound();
+  // The client's email: the job's main contact, else the customer's.
+  const { data: cust } = await supabase.from("projects").select("customers(email, customer_contacts(email, is_primary))").eq("id", id).maybeSingle();
+  const cc = cust?.customers as unknown as { email: string | null; customer_contacts: { email: string | null; is_primary: boolean }[] } | null;
+  // Valid for N days: the document's own, else its template's (fails quietly before the database update).
+  const { data: vrow } = await supabase.from("estimates").select("valid_days, document_templates(due_days)").eq("id", eid).maybeSingle();
+  const validDays = (vrow?.valid_days as number | null | undefined) ?? (vrow?.document_templates as unknown as { due_days: number | null } | null)?.due_days ?? null;
+  const clientEmail = cc?.customer_contacts.find((c) => c.is_primary && c.email)?.email ?? cc?.customer_contacts.find((c) => c.email)?.email ?? cc?.email ?? "";
   // Read on its own so a database without the column still opens the editor.
   const docPriceRow = (await loadDocPrices(supabase, [eid])).get(eid) ?? null;
   // Each time the client opened it: for the Owner and Admin only.
@@ -39,6 +46,8 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
       clientShow={showErr ? null : clientShow(showRow?.client_show)}
       docPrice={docPriceRow}
       views={ownerOrAdmin ? views : null}
+      clientEmail={clientEmail}
+      validDays={validDays}
       groups={(groups ?? []) as EstGroup[]}
       items={(items ?? []) as EstItem[]}
       steps={(steps ?? []) as EstStep[]}

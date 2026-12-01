@@ -38,7 +38,10 @@ export default async function JobInvoicing({ params }: { params: Promise<{ id: s
       <p className="fine">Status comes from QuickBooks when the client pays online. Paid by cash or check? Use <b>Record payment</b> on that invoice.</p>
       {estimates.length ? estimates.map((e) => (
         <section key={e.id} className="ocard">
-          <div className="sec-h" style={{ marginBottom: 0 }}><h2>{e.name}</h2><span>{e.kind} {docNumber(job?.job_number, e.seq)} · {usd(e.total)}</span></div>
+          <div className="sec-h" style={{ marginBottom: 0 }}>
+            <h2>{e.name}</h2>
+            <span>{e.kind} {docNumber(job?.job_number, e.seq)} · {usd(e.total)} · <Link href={`/projects/${id}/estimates/${e.id}/preview`}>Signed copy ↗</Link></span>
+          </div>
           <div className="otable-wrap">
             <table className="otable">
               <thead><tr><th>Payment step</th><th className="r">%</th><th className="r">Amount</th><th>Status</th><th /></tr></thead>

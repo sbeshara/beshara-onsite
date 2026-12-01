@@ -29,7 +29,9 @@ export default function EstimateEditor(props: {
   estimate: { id: string; seq: number; kind: string; name: string; status: string; intro: string; terms: string; issued_on: string; signed_at: string | null; signed_by_name: string | null; sent_at: string | null; signature: string | null; declined_at: string | null; decline_reason: string | null };
   clientShow: ClientShow | null; // null: the database doesn't have the setting yet
   docPrice: DocPrice | null; // null: the database doesn't have the setting yet
-  views: { at: string; who: string }[] | null; // each time the client opened it, newest first; null: not for this person
+  views: { at: string; who: string }[] | null;
+  clientEmail: string; // where Send for signature emails it by default
+  validDays: number | null; // "Valid N days" on the cover // each time the client opened it, newest first; null: not for this person
   groups: EstGroup[]; items: EstItem[]; steps: EstStep[];
   catalog: { groups: CatGroup[]; items: CatItem[] }; types: Opt[]; units: Opt[]; measures: MeasureOpt[];
 }) {
@@ -367,6 +369,7 @@ export default function EstimateEditor(props: {
           </section>
           <section className="ocard">
             <h2>Intro &amp; terms</h2>
+            <label className="field">Valid for (days)<input type="number" min={1} max={365} defaultValue={props.validDays ?? ""} readOnly={locked} placeholder="e.g. 30" onBlur={(e) => save("estimates", est.id, { valid_days: e.target.value ? Math.min(365, Math.max(1, Math.round(Number(e.target.value)))) : null })} /></label>
             <label className="field">Intro<textarea rows={3} defaultValue={est.intro} readOnly={locked} placeholder="Optional note at the top of the client's copy" onBlur={(e) => save("estimates", est.id, { intro: e.target.value })} /></label>
             <label className="field">Terms<textarea rows={4} defaultValue={est.terms} readOnly={locked} placeholder="Validity, exclusions, payment terms" onBlur={(e) => save("estimates", est.id, { terms: e.target.value })} /></label>
           </section>
@@ -383,12 +386,13 @@ export default function EstimateEditor(props: {
           kind={est.kind}
           chats={props.chats}
           resend={est.status === "pending"}
+          clientEmail={props.clientEmail}
           onClose={() => setSending(false)}
-          onSend={(chat, msg) => start(async () => {
-            const r = await sendEstimate(est.id, props.projectId, chat, msg);
-            if (r.error) setError(r.error);
-            else { setEst({ ...est, status: "pending", sent_at: new Date().toISOString() }); setNote(r.ok ?? ""); setSending(false); }
-          })}
+          onSend={async (o) => {
+            const r = await sendEstimate(est.id, props.projectId, o);
+            if (!r.error) { setEst({ ...est, status: "pending", sent_at: new Date().toISOString() }); setNote(r.ok ?? ""); }
+            return r;
+          }}
           busy={pending}
         />
       )}
@@ -539,28 +543,51 @@ export function LinkDialog({ item, unit, measures, projectId, onClose, onSave }:
   );
 }
 
-function SendDialog({ kind, chats, resend, busy, onClose, onSend }: { kind: string; chats: { id: string; name: string }[]; resend: boolean; busy: boolean; onClose: () => void; onSend: (chat: string | null, msg: string) => void }) {
-  const [chat, setChat] = useState(chats[0]?.id ?? "");
+function SendDialog({ kind, chats, resend, busy, clientEmail, onClose, onSend }: { kind: string; chats: { id: string; name: string }[]; resend: boolean; busy: boolean; clientEmail: string; onClose: () => void; onSend: (o: { emailTo: string; message: string; chatId: string | null }) => Promise<{ error?: string; ok?: string; link?: string }> }) {
+  const [email, setEmail] = useState(clientEmail);
+  const [chat, setChat] = useState("");
   const [msg, setMsg] = useState(resend ? `I've updated your ${kind.toLowerCase()}. Please review and sign the new version.` : `Your ${kind.toLowerCase()} is ready to review and sign.`);
+  const [done, setDone] = useState<{ ok?: string; link?: string; error?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
   return (
     <div className="modal-bg" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Send for signature" style={{ maxWidth: 480 }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Send for signature" style={{ maxWidth: 520 }}>
         <h2 style={{ fontFamily: "var(--f-display)", fontWeight: 500 }}>{resend ? "Resend for signature" : "Send for signature"}</h2>
-        <p className="fine">The client reviews and signs it in OnSite, under Proposals on their project. What they see is frozen now: later edits need a resend.</p>
-        <div className="form" style={{ maxWidth: "none" }}>
-          <label className="field">
-            Tell them in
-            <select value={chat} onChange={(e) => setChat(e.target.value)}>
-              {chats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              <option value="">Don&apos;t post a message</option>
-            </select>
-          </label>
-          {chat && <label className="field">Message<textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} /></label>}
-          <div className="actions">
-            <button className="btn ghost" onClick={onClose}>Cancel</button>
-            <button className="btn" disabled={busy} onClick={() => onSend(chat || null, msg)}>{busy ? "Sending…" : resend ? "Resend" : "Send"}</button>
-          </div>
-        </div>
+        {done?.ok ? (
+          <>
+            <p className="ok">{done.ok}</p>
+            {done.link && (
+              <div className="signlink">
+                <input readOnly value={done.link} aria-label="Signing link" onFocus={(e) => e.target.select()} />
+                <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(done.link!); setCopied(true); }}>{copied ? "Copied" : "Copy link"}</button>
+              </div>
+            )}
+            <p className="fine">The link opens their document to review and sign, no login needed. You&apos;ll see when they open it and when they sign.</p>
+            <div className="actions"><button className="btn" onClick={onClose}>Done</button></div>
+          </>
+        ) : (
+          <>
+            <p className="fine">They get an email with a <b>Review &amp; Sign</b> button. It opens the document with your cover and look; they draw their signature, and the time and device are recorded. What they see is frozen now: later edits need a resend.</p>
+            <div className="form" style={{ maxWidth: "none" }}>
+              <label className="field">Email it to<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@practice.com" /></label>
+              <label className="field">Message<textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
+              {chats.length > 0 && (
+                <label className="field">
+                  Also post in a chat (optional)
+                  <select value={chat} onChange={(e) => setChat(e.target.value)}>
+                    <option value="">No, email only</option>
+                    {chats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {done?.error && <p className="err">{done.error}</p>}
+              <div className="actions">
+                <button className="btn ghost" onClick={onClose}>Cancel</button>
+                <button className="btn" disabled={busy} onClick={async () => setDone(await onSend({ emailTo: email, message: msg, chatId: chat || null }))}>{busy ? "Sending…" : email.trim() ? (resend ? "Resend email" : "Send email") : "Get the signing link"}</button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
