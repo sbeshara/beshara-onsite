@@ -1447,3 +1447,28 @@ textarea.sheet-in{height:27px}
   .pz-gh{break-after:avoid}
   .pz-h{break-after:avoid}
 }
+/* Invoice: the proposal look, toned down */
+.iz{max-width:760px}
+.iz-photo{position:relative;height:clamp(120px,22vw,190px);background:linear-gradient(160deg,#eef0ea,#cdd6d0) center/cover no-repeat}
+.iz-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,0) 35%,var(--band) 100%)}
+.iz-photo .pz-logo{position:absolute;left:7%;top:clamp(14px,3vw,24px);width:clamp(120px,22%,170px);z-index:1}
+.iz-band{background:var(--band);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:4px 7% 22px}
+.iz-band h1{font-family:var(--f-display);font-weight:500;font-size:clamp(28px,4.5vw,38px);margin:6px 0 0;line-height:1}
+.iz-status{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.45);color:#fff}
+.iz-status.paid{background:var(--accent);color:var(--band);border-color:var(--accent)}
+.iz-body{padding:clamp(22px,5vw,40px) 7% clamp(28px,5vw,44px)}
+.iz-who{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;font-size:13.5px;line-height:1.55;padding-bottom:18px;border-bottom:1px solid #e6e8e3}
+.iz-who small{display:block;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
+.iz-who .iz-sub{margin-top:8px}
+.iz-who span{display:block;overflow-wrap:anywhere}
+.iz-intro{margin:18px 0 0;font-size:14px;color:#5d6762}
+.iz-items{width:100%;margin:18px 0 0}
+.iz-items td:first-child span{font-weight:600}
+.iz-paid td{color:var(--band)}
+.iz-paid td:first-child span{font-weight:500}
+.iz-pay{margin-top:18px;padding:18px 20px;border:1px solid #e6e8e3;border-radius:10px;display:grid;gap:10px;justify-items:start}
+.iz-pay p{margin:0;font-size:13.5px;color:#5d6762}
+.iz-thanks{margin-top:18px;font-family:var(--f-display);font-size:18px;color:var(--band)}
+.iz-terms{margin-top:22px;font-size:12px;color:#7a837e;white-space:pre-wrap}
+@media (max-width:640px){.iz-who{grid-template-columns:1fr}}
+@media print{.iz{max-width:none;page:pzcover}.iz-body{padding:.3in .75in}}

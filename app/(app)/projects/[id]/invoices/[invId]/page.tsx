@@ -4,6 +4,8 @@ import InvoiceDoc, { type InvoiceView } from "@/components/InvoiceDoc";
 import { getAccess } from "@/lib/access";
 import { docNumber } from "@/lib/estimates";
 import { getInvoiceTemplate } from "@/lib/invoice-template";
+import { getBranding } from "@/lib/proposal-branding";
+import PrintButton from "@/components/PrintButton";
 import { createClient } from "@/lib/supabase/server";
 import { isTeamRole } from "@/lib/types";
 import { projectViewer } from "@/lib/viewas";
@@ -42,11 +44,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   };
   return (
     <div className="page">
-      <div className="otools" style={{ justifyContent: "space-between" }}>
+      <div className="otools no-print" style={{ justifyContent: "space-between" }}>
         <Link className="textbtn" href={office ? `/projects/${id}/invoicing` : `/projects/${id}/invoices`}>← {office ? "Invoicing" : "Invoices"}</Link>
-        {office && <span className="fine">This is what the client sees. Edit the wording on Office → Invoicing → Invoice template.</span>}
+        <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          {office && <span className="fine">This is what the client sees. Wording: Office → Invoicing → Invoice template.</span>}
+          <PrintButton />
+        </span>
       </div>
-      <InvoiceDoc inv={inv} template={template} />
+      <InvoiceDoc inv={inv} template={template} look={await getBranding()} />
     </div>
   );
 }
