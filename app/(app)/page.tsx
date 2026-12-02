@@ -25,6 +25,7 @@ import { TEAM_APPS } from "@/lib/apps";
 import Checklist from "@/app/hq/Checklist";
 import TeamBoard from "@/app/hq/TeamBoard";
 import "@/app/hq/hq.css";
+import DashNotes from "@/components/DashNotes";
 import { getAccess } from "@/lib/access";
 import { recentActivity, type Activity } from "@/lib/activity";
 
@@ -165,12 +166,14 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
   const access = only ? null : await getAccess();
   // Notes: open to-dos assigned to you, and the newest note on each job (fails quietly before the database update).
   let todoQ = supabase.from("note_todos").select("id, text, due_on, project_id, note_id").eq("assignee_id", me.id).is("done_at", null).order("due_on", { ascending: true, nullsFirst: false }).limit(8);
-  let noteQ = supabase.from("job_notes").select("id, body, project_id, created_at, author_id, note_todos(done_at)").order("created_at", { ascending: false }).limit(40);
+  let noteQ = supabase.from("job_notes").select("id, body, project_id, created_at, author_id, note_todos(text, done_at)").order("created_at", { ascending: false }).limit(40);
   if (ids) { todoQ = todoQ.in("project_id", ids); noteQ = noteQ.in("project_id", ids); }
   const [{ data: myTodos }, { data: noteRows }] = await Promise.all([todoQ, noteQ]);
-  const latestNotes = ((noteRows ?? []) as { id: string; body: string; project_id: string; created_at: string; author_id: string | null; note_todos: { done_at: string | null }[] }[])
-    .filter((n, i, all) => all.findIndex((x) => x.project_id === n.project_id) === i)
-    .slice(0, 4);
+  type NoteRow = { id: string; body: string; project_id: string; created_at: string; author_id: string | null; note_todos: { text: string; done_at: string | null }[] };
+  const allNotes = (noteRows ?? []) as NoteRow[];
+  const firstPerJob = allNotes.filter((n, i, all) => all.findIndex((x) => x.project_id === n.project_id) === i);
+  const latestNotes = [...firstPerJob, ...allNotes.filter((n) => !firstPerJob.includes(n))].slice(0, 6).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const team = Object.values(people).filter((p) => isTeamRole(p.role)).map((p) => ({ id: p.id, name: p.full_name || p.email })).sort((a, b) => a.name.localeCompare(b.name));
   const activity = await recentActivity(supabase, { seesNumbers: !!access?.seesNumbers, views: !!access?.clientActivity, payments: !!access?.invoicing, only: ids });
   const sectionOf = (p: ProjectRow) => ((JOB_SECTIONS as readonly string[]).includes(p.status ?? "") ? p.status! : p.phase === 4 ? "Complete" : p.phase === 2 ? "Construction" : p.phase === 1 ? "Permitting" : "Preconstruction");
 
@@ -199,6 +202,14 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
       </section>
       <div className="dgrid">
         <div className="col">
+          <DashNotes
+            todos={(myTodos ?? []).map((t) => ({ ...t, job: projectNames[t.project_id] ?? "A job" }))}
+            notes={latestNotes.map((n) => ({ id: n.id, body: n.body || (n.note_todos.length ? `To-do: ${n.note_todos.map((t) => t.text).join("; ")}` : ""), project_id: n.project_id, job: projectNames[n.project_id] ?? "A job", author: (n.author_id && (people[n.author_id]?.full_name || people[n.author_id]?.email)) || "Someone", created_at: n.created_at, open: n.note_todos.filter((t) => !t.done_at).length }))}
+            jobs={projects.filter((p) => sectionOf(p) !== "Complete").map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))}
+            team={team}
+            meId={me.id}
+            readOnly={!!only}
+          />
           <section>
             <div className="sec-h" id="unread"><h2>Unread Messages</h2>{unread.length && !ids ? <MarkAllRead /> : <span>Newest First</span>}</div>
             <div className="box">
@@ -222,51 +233,7 @@ async function TeamDashboard({ me, only = null }: { me: Profile; only?: string[]
               )}
             </div>
           </section>
-          {(((myTodos ?? []).length > 0) || latestNotes.length > 0) && (
-            <section>
-              <div className="sec-h"><h2>Notes &amp; To-Dos</h2><span>Team only</span></div>
-              <div className="box">
-                {(myTodos ?? []).length > 0 && (
-                  <>
-                    <div className="dash-sec"><span>Assigned to you</span><span className="pg-count">{(myTodos ?? []).length}</span></div>
-                    <ul className="act">
-                      {(myTodos ?? []).map((t) => (
-                        <li key={t.id}>
-                          <Link href={`/projects/${t.project_id}/notes`}>
-                            <span className="act-ic log" aria-hidden="true">☐</span>
-                            <span style={{ minWidth: 0 }}><span className="t">{projectNames[t.project_id] ?? "A job"}</span><span className="s">{t.text}</span></span>
-                            <span className="act-when">{t.due_on ? `Due ${new Date(`${t.due_on}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {latestNotes.length > 0 && (
-                  <>
-                    <div className="dash-sec"><span>Latest notes</span></div>
-                    <ul className="act">
-                      {latestNotes.map((n) => {
-                        const open = n.note_todos.filter((t) => !t.done_at).length;
-                        return (
-                          <li key={n.id}>
-                            <Link href={`/projects/${n.project_id}/notes`}>
-                              <span className="act-ic" aria-hidden="true">✎</span>
-                              <span style={{ minWidth: 0 }}>
-                                <span className="t"><b>{(n.author_id && people[n.author_id]?.full_name) || "Someone"}</b> · {projectNames[n.project_id] ?? "A job"}{open ? ` · ${open} open to-do${open === 1 ? "" : "s"}` : ""}</span>
-                                <span className="s">{n.body || "To-dos"}</span>
-                              </span>
-                              <span className="act-when">{ago(n.created_at)}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </>
-                )}
-              </div>
-            </section>
-          )}
+
           <section>
             <div className="sec-h"><h2>Recent Activity</h2><span>Last 2 Weeks</span></div>
             <div className="box">
