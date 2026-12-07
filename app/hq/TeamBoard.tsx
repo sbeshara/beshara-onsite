@@ -9,7 +9,9 @@ export default function TeamBoard({
   site,
   late = true,
   canManage = true,
+  title = "Team Check-Ins Today",
 }: {
+  title?: string;
   canManage?: boolean; // Admins can fix assignments; a Senior PM only sees the board
   lists: PersonChecklist[];
   late?: boolean; // after 5 PM, when an unlogged job counts as missing
@@ -21,7 +23,7 @@ export default function TeamBoard({
   return (
     <section className="ck">
       <div className="ck-h">
-        <h2>Team Check-Ins Today</h2>
+        <h2>{title}</h2>
         <span className={`ck-count ${done === total ? "all" : late ? "" : "due"}`}>
           {done} of {total} Jobs Logged
         </span>

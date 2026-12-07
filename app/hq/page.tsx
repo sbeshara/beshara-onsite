@@ -147,7 +147,17 @@ export default async function HQ() {
             <Checklist items={mine} site={site} late={late} />
           </div>
         )}
-        {workday && seesBoard && <TeamBoard lists={lists} unassigned={unassigned} site={site} late={late} canManage={isAdminRole(me.role)} />}
+        {/* A Senior PM's own jobs are in his Daily Check-In above; the board is everyone else's. */}
+        {workday && seesBoard && (
+          <TeamBoard
+            lists={senior ? lists.filter((p) => p.userId !== me.id) : lists}
+            unassigned={unassigned}
+            site={site}
+            late={late}
+            canManage={isAdminRole(me.role)}
+            title={senior ? "Your Team's Check-Ins Today" : undefined}
+          />
+        )}
         <nav className="hq-grid" aria-label="Apps">
           {apps.map((a) => (
             <a key={a.key} className="hq-tile" href={a.url} {...(a.external ? { target: "_blank", rel: "noreferrer" } : {})}>

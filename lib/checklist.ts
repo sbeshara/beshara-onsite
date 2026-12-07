@@ -53,28 +53,47 @@ export async function loadChecklists(admin: Admin, day: string, onlyUser?: strin
 // By Job); otherwise it's whoever on the job has written the most of its
 // JobTread daily logs in the last 30 days, or, with no history, the first of
 // them alphabetically. A log written by anyone still checks the job off.
-export type LogOwner = { userId: string; how: "chosen" | "only" | "logs" | "guess" };
+export type LogOwner = { userId: string; how: "chosen" | "only" | "own" | "logs" | "guess" };
 export const LOG_OWNER_KEY = (projectId: string) => `dailylog:${projectId}`;
 
-type Member = { id: string; full_name: string; email: string };
+type Member = { id: string; full_name: string; email: string; senior?: boolean };
 type ProjectRow = { id: string; name: string; town: string; phase: number; jobtread_job_id: string | null };
 type MemberRow = { user_id: string; profiles: Member; projects: ProjectRow };
 
 const daysBefore = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * 86400_000).toISOString().slice(0, 10);
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+// Preconstruction people never have daily logs, and a Senior PM who's on a
+// job alongside another PM is there to oversee: the other PM writes the log
+// unless an admin picks the Senior PM.
+async function flagged(admin: Admin) {
+  const ids = async (prefix: string) => {
+    const { data } = await admin.from("app_settings").select("key").like("key", `${prefix}%`);
+    return new Set((data ?? []).map((r) => String(r.key).slice(prefix.length)));
+  };
+  const [precon, senior] = await Promise.all([ids("precon:"), ids("senior_pm:")]);
+  return { precon, senior };
+}
+
 async function constructionMembers(admin: Admin) {
-  const { data } = await admin
-    .from("project_members")
-    .select("user_id, profiles!inner(id, full_name, email, role), projects!inner(id, name, town, phase, jobtread_job_id)")
-    .eq("profiles.role", "construction");
+  const [{ data }, { precon, senior }] = await Promise.all([
+    admin
+      .from("project_members")
+      .select("user_id, profiles!inner(id, full_name, email, role), projects!inner(id, name, town, phase, jobtread_job_id)")
+      .eq("profiles.role", "construction"),
+    flagged(admin),
+  ]);
   const byProject = new Map<string, { project: ProjectRow; members: Member[] }>();
   for (const r of (data ?? []) as unknown as MemberRow[]) {
+    if (precon.has(r.profiles.id)) continue;
     const e = byProject.get(r.projects.id) ?? { project: r.projects, members: [] };
-    e.members.push(r.profiles);
+    e.members.push({ ...r.profiles });
     byProject.set(r.projects.id, e);
   }
-  for (const e of byProject.values()) e.members.sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email));
+  for (const e of byProject.values()) {
+    for (const m of e.members) m.senior = senior.has(m.id);
+    e.members.sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email));
+  }
   return byProject;
 }
 
@@ -89,6 +108,10 @@ function pickOwner(
   const set = chosen[projectId];
   if (set && members.some((m) => m.id === set)) return { userId: set, how: "chosen" };
   if (members.length === 1) return { userId: members[0].id, how: "only" };
+  // Picking automatically: the job's own PMs before a Senior PM overseeing it.
+  const own = members.filter((m) => !m.senior);
+  if (own.length === 1) return { userId: own[0].id, how: "own" };
+  if (own.length) members = own;
   const counts = new Map<string, number>();
   for (const job of jobs) for (const [author, n] of Object.entries(tally?.[job] ?? {})) counts.set(norm(author), (counts.get(norm(author)) ?? 0) + n);
   let best: Member | null = null;
